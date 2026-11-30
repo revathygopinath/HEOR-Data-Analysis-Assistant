@@ -30,6 +30,8 @@ from tools.profiling import profile_dataset
 
 METHODS = [
     "Numbers were calculated with Python (pandas). No number was produced by an AI model.",
+    "Each column was analysed by its variable type (numerical, categorical, binary, date "
+    "or ID). Python guessed the types; the user could confirm or change them.",
     "Continuous variables: mean (SD) and median [Q1, Q3]. Categorical variables: count (%).",
     "Missing values were left out of each calculation; the number used (n) is shown.",
     "Possible outliers were flagged with the IQR rule (below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR).",
@@ -112,15 +114,16 @@ def _category_drawing(series: pd.Series, column: str) -> Drawing:
 
 def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
                     explanation: str | None = None,
-                    chart_columns: list[str] | None = None) -> bytes:
+                    chart_columns: list[str] | None = None,
+                    variable_types: dict | None = None) -> bytes:
     """Build the PDF and return it as bytes (Streamlit can offer bytes as a download).
 
     explanation: text from the AI (Phase 3/4). Until then we leave a placeholder.
     chart_columns: which columns to draw. Default: all number + category columns, max 4.
     """
-    profile = profile_dataset(df)
-    quality = assess_data_quality(df)
-    stats = describe_dataset(df)
+    profile = profile_dataset(df, variable_types=variable_types)
+    quality = assess_data_quality(df, variable_types)
+    stats = describe_dataset(df, variable_types)
 
     styles = getSampleStyleSheet()
     H1, H2, P = styles["Title"], styles["Heading2"], styles["BodyText"]
@@ -137,7 +140,8 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     story.append(Paragraph(
         f"{profile['n_rows']} rows and {profile['n_columns']} columns. "
         f"Number columns: {', '.join(profile['numeric_columns']) or 'none'}. "
-        f"Category columns: {', '.join(profile['categorical_columns']) or 'none'}.", P))
+        f"Category columns: {', '.join(profile['categorical_columns']) or 'none'}. "
+        f"Variable types were {profile['types_source']}.", P))
 
     # --- 2. Data quality (Tool 2) ---
     story.append(Paragraph("2. Data quality", H2))
@@ -162,10 +166,11 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     for col in chart_columns:
         if col not in df.columns:
             continue
-        if pd.api.types.is_numeric_dtype(df[col]):
+        if profile["variable_types"][col] == "numerical":
             story.append(_histogram_drawing(df[col], col))
-        else:
+        elif profile["variable_types"][col] in ("categorical", "binary"):
             story.append(_category_drawing(df[col], col))
+        # date and id columns are not drawn
 
     # --- 5. AI explanation ---
     story.append(Paragraph("5. Explanation (exploratory)", H2))

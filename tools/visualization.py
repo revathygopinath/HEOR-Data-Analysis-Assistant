@@ -13,20 +13,32 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
+from tools.variable_types import GROUP_TYPES, NUMBER_TYPES, resolve_types
+
 
 class ChartError(Exception):
     """Raised when a chart cannot be made. The message is shown to the user (and later the AI)."""
 
 
-def _check_column(df: pd.DataFrame, column: str, must_be_numeric: bool) -> None:
-    """Stop early with a clear message if the column is wrong."""
+def _check_column(df: pd.DataFrame, column: str, must_be_numeric: bool,
+                  variable_types: dict | None = None) -> None:
+    """Stop early with a clear message if the column is wrong.
+
+    V2: we look at the column's VARIABLE TYPE (confirmed by the user, or guessed),
+    not at how pandas stores it. So a stage coded 1-5 that the user set as
+    "categorical" gets a bar chart, not a histogram.
+    """
     if column not in df.columns:
         raise ChartError(f"Column '{column}' not found. Available: {list(df.columns)}")
-    is_numeric = pd.api.types.is_numeric_dtype(df[column])
-    if must_be_numeric and not is_numeric:
-        raise ChartError(f"'{column}' is not a number column, so it needs a bar chart.")
-    if not must_be_numeric and is_numeric:
-        raise ChartError(f"'{column}' is a number column, so it needs a histogram or box plot.")
+    kind = resolve_types(df[[column]], variable_types)[column]
+    if must_be_numeric and kind not in NUMBER_TYPES:
+        raise ChartError(f"'{column}' is set as {kind}, not numerical. "
+                         + ("It needs a bar chart." if kind in GROUP_TYPES else
+                            "It cannot be drawn as a histogram or box plot."))
+    if not must_be_numeric and kind not in GROUP_TYPES:
+        raise ChartError(f"'{column}' is set as {kind}, not categorical or binary. "
+                         + ("It needs a histogram or box plot." if kind in NUMBER_TYPES else
+                            "It cannot be drawn as a bar chart."))
 
 
 def _whole_number_axis(fig: go.Figure, biggest_count: int) -> None:
@@ -47,9 +59,10 @@ def histogram_counts(series: pd.Series, bins: int = 10) -> dict:
     return {"counts": counts.tolist(), "edges": edges.tolist(), "n": int(len(values))}
 
 
-def histogram(df: pd.DataFrame, column: str, bins: int = 10) -> go.Figure:
+def histogram(df: pd.DataFrame, column: str, bins: int = 10,
+              variable_types: dict | None = None) -> go.Figure:
     """How the values of one number column are spread out."""
-    _check_column(df, column, must_be_numeric=True)
+    _check_column(df, column, must_be_numeric=True, variable_types=variable_types)
     if df[column].notna().sum() == 0:
         raise ChartError(f"'{column}' has no values to plot.")
     h = histogram_counts(df[column], bins)
@@ -68,9 +81,9 @@ def histogram(df: pd.DataFrame, column: str, bins: int = 10) -> go.Figure:
     return fig
 
 
-def bar_chart(df: pd.DataFrame, column: str) -> go.Figure:
+def bar_chart(df: pd.DataFrame, column: str, variable_types: dict | None = None) -> go.Figure:
     """How many patients are in each category."""
-    _check_column(df, column, must_be_numeric=False)
+    _check_column(df, column, must_be_numeric=False, variable_types=variable_types)
     counts = df[column].value_counts(dropna=True).sort_index()   # A-Z order
     fig = px.bar(x=counts.index.astype(str), y=counts.values,
                  labels={"x": column, "y": "Number of patients"},
@@ -107,11 +120,12 @@ def box_numbers(values: pd.Series) -> dict:
     }
 
 
-def box_plot(df: pd.DataFrame, column: str, group_by: str | None = None) -> go.Figure:
+def box_plot(df: pd.DataFrame, column: str, group_by: str | None = None,
+             variable_types: dict | None = None) -> go.Figure:
     """Median, quartiles and outliers of a number column, optionally per group."""
-    _check_column(df, column, must_be_numeric=True)
+    _check_column(df, column, must_be_numeric=True, variable_types=variable_types)
     if group_by is not None:
-        _check_column(df, group_by, must_be_numeric=False)
+        _check_column(df, group_by, must_be_numeric=False, variable_types=variable_types)
 
     # One box per group (A-Z, like our tables). No group -> one box for everyone.
     if group_by is None:
@@ -144,12 +158,12 @@ def box_plot(df: pd.DataFrame, column: str, group_by: str | None = None) -> go.F
 
 
 def make_chart(df: pd.DataFrame, chart_type: str, column: str,
-               group_by: str | None = None) -> go.Figure:
+               group_by: str | None = None, variable_types: dict | None = None) -> go.Figure:
     """One entry point that picks the right chart. The AI will call this in Phase 3."""
     if chart_type == "histogram":
-        return histogram(df, column)
+        return histogram(df, column, variable_types=variable_types)
     if chart_type == "bar":
-        return bar_chart(df, column)
+        return bar_chart(df, column, variable_types=variable_types)
     if chart_type == "box":
-        return box_plot(df, column, group_by)
+        return box_plot(df, column, group_by, variable_types=variable_types)
     raise ChartError(f"Unknown chart type '{chart_type}'. Use histogram, bar or box.")

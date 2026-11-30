@@ -7,11 +7,11 @@ Tools 1, 2 and 3, so every number in it comes from Python.
 
 import streamlit as st
 
-from tools.descriptive_stats import summarize_categorical
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
-from workflow.session import get_dataset, get_dataset_name
+from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
+                              variable_types_note)
 
 st.title("Downloadable report")
 st.caption("A preliminary, exploratory report for human review. Not clinical advice.")
@@ -23,6 +23,7 @@ if df is None:
     st.stop()
 
 st.write(f"File: **{get_dataset_name()}**")
+st.caption(variable_types_note())
 
 st.markdown(
     """
@@ -38,8 +39,10 @@ The PDF report has these parts:
 )
 
 # ---- 2. Which columns get a chart in the PDF? ----
-# Number columns + category columns (Tool 3's list, which leaves out IDs)
-chart_options = profile_dataset(df)["numeric_columns"] + list(summarize_categorical(df))
+# Number columns + category columns (IDs and dates are left out)
+types = get_variable_types()          # confirmed types, or None = Python's guesses
+profile = profile_dataset(df, variable_types=types)
+chart_options = profile["numeric_columns"] + profile["categorical_columns"]
 chart_columns = st.multiselect(
     "Columns to draw in the report (up to 4 keeps it short)",
     chart_options,
@@ -66,7 +69,8 @@ if explanation is not None:
 st.subheader("Download")
 pdf_bytes = generate_report(df, get_dataset_name() or "dataset",
                             explanation=explanation_text,
-                            chart_columns=chart_columns)
+                            chart_columns=chart_columns,
+                            variable_types=types)
 
 st.download_button(
     "Download PDF report",

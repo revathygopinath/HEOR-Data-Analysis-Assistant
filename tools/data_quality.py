@@ -7,6 +7,8 @@ A human decides what to do with each flag.
 
 import pandas as pd
 
+from tools.variable_types import NUMBER_TYPES, columns_of_type, resolve_types
+
 # Simple, sensible limits for common CKD columns.
 # A value outside these limits is "unexpected" (probably a typing error).
 # These are demo rules, not clinical rules. Change them for your own data.
@@ -86,14 +88,15 @@ def check_unexpected(df: pd.DataFrame, ranges=None, allowed=None) -> list:
     return problems
 
 
-def check_outliers(df: pd.DataFrame) -> dict:
+def check_outliers(df: pd.DataFrame, variable_types: dict | None = None) -> dict:
     """Flag unusual numbers with the IQR rule (the same rule a box plot uses).
 
     IQR = Q3 - Q1 (the width of the middle half of the data).
     A value is a possible outlier if it is below Q1 - 1.5*IQR or above Q3 + 1.5*IQR.
     """
+    # Only real measurements. An ID number or a 0/1 code cannot be an "outlier".
     result = {}
-    for col in df.select_dtypes(include="number").columns:
+    for col in columns_of_type(resolve_types(df, variable_types), *NUMBER_TYPES):
         values = df[col].dropna()
         if values.empty:
             continue
@@ -110,12 +113,12 @@ def check_outliers(df: pd.DataFrame) -> dict:
     return result
 
 
-def assess_data_quality(df: pd.DataFrame) -> dict:
+def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None) -> dict:
     """Run all four checks and add a short plain-English summary."""
     missing = check_missing(df)
     duplicates = check_duplicates(df)
     unexpected = check_unexpected(df)
-    outliers = check_outliers(df)
+    outliers = check_outliers(df, variable_types)
 
     summary = []
     for col, info in missing.items():

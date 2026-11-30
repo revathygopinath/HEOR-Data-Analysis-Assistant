@@ -6,10 +6,10 @@ tools/visualization.py (the same function the AI assistant calls).
 
 import streamlit as st
 
-from tools.descriptive_stats import summarize_categorical
 from tools.profiling import profile_dataset
 from tools.visualization import ChartError, make_chart
-from workflow.session import get_dataset, get_dataset_name
+from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
+                              variable_types_note)
 
 MAX_CATEGORIES = 20     # a bar chart with more bars than this is hard to read
 
@@ -24,14 +24,15 @@ if df is None:
     st.stop()
 
 st.write(f"File: **{get_dataset_name()}**")
+st.caption(variable_types_note())
 
 # ---- 2. Which columns can go in which chart? (Tool 1 tells us the types) ----
-profile = profile_dataset(df)
+types = get_variable_types()          # confirmed types, or None = Python's guesses
+profile = profile_dataset(df, variable_types=types)
 number_cols = profile["numeric_columns"]
-# Category columns: we reuse Tool 3's list, which already leaves out
-# ID columns like patient_id (an ID is not a category).
+# Category columns = categorical + binary (IDs and dates are left out).
 # We also skip columns with too many different values for a readable bar chart.
-category_cols = [c for c in summarize_categorical(df)
+category_cols = [c for c in profile["categorical_columns"]
                  if df[c].nunique(dropna=True) <= MAX_CATEGORIES]
 
 CHART_TYPES = {
@@ -62,7 +63,7 @@ if chart_type == "box" and category_cols:
 
 # ---- 4. Ask Tool 4 for the chart and show it ----
 try:
-    fig = make_chart(df, chart_type, column, group_by)
+    fig = make_chart(df, chart_type, column, group_by, variable_types=types)
 except ChartError as err:          # e.g. wrong column type: show a message, do not crash
     st.error(str(err))
 else:

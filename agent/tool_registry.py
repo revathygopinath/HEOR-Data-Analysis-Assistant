@@ -23,9 +23,10 @@ import pandas as pd
 from pydantic import BaseModel, Field, ValidationError
 
 from tools.data_quality import assess_data_quality
-from tools.descriptive_stats import summarize_categorical, summarize_numeric, _is_id_column
+from tools.descriptive_stats import summarize_categorical, summarize_numeric
 from tools.profiling import profile_dataset
 from tools.report import generate_report
+from tools.variable_types import GROUP_TYPES, NUMBER_TYPES, resolve_types
 from tools.visualization import ChartError, make_chart
 
 MAX_LIST = 10    # never send the AI more than 10 row numbers / problems per list
@@ -34,7 +35,6 @@ MAX_LIST = 10    # never send the AI more than 10 row numbers / problems per lis
 # ---------------------------------------------------------------------------
 # Things the AI cannot "read" (a chart, a PDF) are kept here for the web page.
 # The AI only gets told "chart created" or "report created".
-#ToolOutputs stores the generated outputs.
 # ---------------------------------------------------------------------------
 @dataclass
 class ToolOutputs:
@@ -75,15 +75,17 @@ class ReportInputs(BaseModel):
 # ---------------------------------------------------------------------------
 # 2. Small wrappers: run the Phase 2 tool, then make the answer SHORT for the AI
 # ---------------------------------------------------------------------------
-def _run_profile(df, inputs, outputs):
-    p = profile_dataset(df, sample_rows=3)
-    return {k: p[k] for k in ("n_rows", "n_columns", "column_types",
-                              "numeric_columns", "categorical_columns", "id_columns",
-                              "sample_records")}
+# V2: every wrapper also gets "types": the user's confirmed variable types
+# (or None = not confirmed, then the tools use Python's guesses).
+def _run_profile(df, inputs, outputs, types):
+    p = profile_dataset(df, sample_rows=3, variable_types=types)
+    return {k: p[k] for k in ("n_rows", "n_columns", "variable_types", "types_source",
+                              "numeric_columns", "categorical_columns", "date_columns",
+                              "id_columns", "sample_records")}
 
 
-def _run_quality(df, inputs, outputs):
-    q = assess_data_quality(df)
+def _run_quality(df, inputs, outputs, types):
+    q = assess_data_quality(df, types)
     return {
         # only columns that HAVE missing values, to keep it short
         "missing_values": {c: m for c, m in q["missing_values"].items() if m["count"] > 0},
@@ -99,13 +101,14 @@ def _run_quality(df, inputs, outputs):
     }
 
 
-def _run_describe(df, inputs, outputs):
+def _run_describe(df, inputs, outputs, types):
     cols = inputs.columns or list(df.columns)
     unknown = [c for c in cols if c not in df.columns]
     if unknown:
         raise ValueError(f"Unknown column(s) {unknown}. Available: {list(df.columns)}")
-    num_cols = [c for c in cols if pd.api.types.is_numeric_dtype(df[c])]
-    cat_cols = [c for c in cols if c not in num_cols and not _is_id_column(df[c])]
+    kinds = resolve_types(df, types)
+    num_cols = [c for c in cols if kinds[c] in NUMBER_TYPES]
+    cat_cols = [c for c in cols if kinds[c] in GROUP_TYPES]     # dates and IDs are skipped
     return {
         "numeric_summary": summarize_numeric(df, num_cols),
         "categorical_summary": summarize_categorical(df, cat_cols),
@@ -113,17 +116,19 @@ def _run_describe(df, inputs, outputs):
     }
 
 
-def _run_chart(df, inputs, outputs):
-    fig = make_chart(df, inputs.chart_type, inputs.column, inputs.group_by)
+def _run_chart(df, inputs, outputs, types):
+    fig = make_chart(df, inputs.chart_type, inputs.column, inputs.group_by,
+                     variable_types=types)
     outputs.charts.append(fig)
     return {"chart_created": True, "title": fig.layout.title.text,
             "note": "The chart is shown to the user on screen. You cannot see it, so do "
                     "not describe its shape. Use describe_dataset for numbers."}
 
 
-def _run_report(df, inputs, outputs):
+def _run_report(df, inputs, outputs, types):
     outputs.report_pdf = generate_report(df, dataset_name=outputs.dataset_name,
-                                         explanation=inputs.explanation)
+                                         explanation=inputs.explanation,
+                                         variable_types=types)
     return {"report_created": True,
             "note": "The PDF is ready for the user to download from the page."}
 
@@ -134,8 +139,8 @@ def _run_report(df, inputs, outputs):
 # ---------------------------------------------------------------------------
 TOOLS = {
     "profile_dataset": (
-        "Overview of the uploaded dataset: number of rows and columns, column names, "
-        "data types, which columns are numbers or categories, and 3 sample rows.",
+        "Overview of the uploaded dataset: number of rows and columns, the variable type "
+        "of each column (numerical, categorical, binary, date, id) and 3 sample rows.",
         NoInputs, _run_profile),
     "assess_data_quality": (
         "Data-quality check: missing values per column, duplicate rows, unexpected "
@@ -172,9 +177,12 @@ def get_tool_schemas() -> list[dict]:
 
 
 def run_tool(name: str, arguments: dict | None, df: pd.DataFrame,
-             outputs: ToolOutputs) -> dict:
+             outputs: ToolOutputs, variable_types: dict | None = None) -> dict:
     """Run one tool the AI asked for. NEVER crashes: problems come back as {"error": ...}
-    so the AI can read the problem, and fix its request or explain it to the user."""
+    so the AI can read the problem, and fix its request or explain it to the user.
+
+    variable_types: the types the user confirmed (None = use Python's guesses).
+    The AI does NOT choose these. They come from the Variable Setup page."""
     if name not in TOOLS:
         return {"error": f"There is no tool called '{name}'. Tools: {list(TOOLS)}"}
     if arguments is None:
@@ -187,7 +195,7 @@ def run_tool(name: str, arguments: dict | None, df: pd.DataFrame,
         return {"error": f"Invalid inputs for {name}: {err.errors(include_url=False)}"}
 
     try:
-        return function(df, inputs, outputs)
+        return function(df, inputs, outputs, variable_types)
     except (ChartError, ValueError, KeyError) as err:        # expected, "user-level" problems
         return {"error": str(err)}
     except Exception as err:                                 # anything unexpected

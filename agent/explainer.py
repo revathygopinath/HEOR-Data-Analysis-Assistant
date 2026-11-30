@@ -76,7 +76,8 @@ class Explanation:
     unverified_numbers: list = field(default_factory=list)   # numbers no tool produced
 
 
-def explain(llm: LLMClient, df: pd.DataFrame, topic: str) -> Explanation:
+def explain(llm: LLMClient, df: pd.DataFrame, topic: str,
+            variable_types: dict | None = None) -> Explanation:
     """Run the topic's tools, then ask the AI to explain the results.
 
     Raises LLMError if the AI service cannot be reached (the page shows it).
@@ -86,7 +87,8 @@ def explain(llm: LLMClient, df: pd.DataFrame, topic: str) -> Explanation:
     settings = TOPICS[topic]
 
     # 1. Python calculates (the AI is not involved yet)
-    results = {name: run_tool(name, {}, df, ToolOutputs()) for name in settings["tools"]}
+    results = {name: run_tool(name, {}, df, ToolOutputs(), variable_types)
+               for name in settings["tools"]}
 
     # 2. One AI call, with NO tools offered: the AI can only write text
     prompt = EXPLAIN_PROMPT.format(focus=settings["focus"],

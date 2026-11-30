@@ -56,6 +56,37 @@ def get_chosen_sheet() -> str | None:
     return st.session_state.get(_SHEET_KEY)
 
 
+# ---- V2: the variable types the user confirmed on the Variable Setup page ----
+# Saved together with the dataset name. A new dataset (or another Excel sheet)
+# has other columns, so old confirmed types no longer fit and are not returned.
+_TYPES_KEY = "variable_types"
+
+
+def save_variable_types(types: dict) -> None:
+    """types = {column name: "numerical" / "categorical" / "binary" / "date" / "id"}"""
+    st.session_state[_TYPES_KEY] = (get_dataset_name(), dict(types))
+    # The AI chat and the saved AI explanations used the OLD types, so forget them.
+    # (reset_chat is defined further down in this file; Python finds it when this runs.)
+    reset_chat()
+    st.session_state.pop(_EXPLAIN_KEY, None)
+
+
+def get_variable_types() -> dict | None:
+    """The confirmed types for the CURRENT dataset, or None if not confirmed yet."""
+    dataset_name, types = st.session_state.get(_TYPES_KEY, (None, None))
+    if dataset_name != get_dataset_name():
+        return None
+    return types
+
+
+def variable_types_note() -> str:
+    """One line for the top of each analysis page: which types are being used."""
+    if get_variable_types():
+        return "Using the variable types you confirmed on the Variable Setup page."
+    return ("Using Python's guessed variable types. Check and confirm them on the "
+            "**Variable Setup** page.")
+
+
 # ---- Phase 3: the AI assistant's memory for this browser session ----
 _AGENT_KEY = "agent"
 _AGENT_FOR_KEY = "agent_dataset_name"

@@ -21,6 +21,7 @@ import pandas as pd
 
 from agent.number_check import find_unverified_numbers
 from agent.tool_registry import ToolOutputs, get_tool_schemas, run_tool
+from tools.variable_types import resolve_types
 from agent.wording_rules import WORDING_RULES
 from llm.base import LLMClient, LLMError
 
@@ -70,13 +71,17 @@ class AgentAnswer:
 
 
 class HEORAgent:
-    def __init__(self, llm: LLMClient, df: pd.DataFrame, dataset_name: str = "dataset"):
+    def __init__(self, llm: LLMClient, df: pd.DataFrame, dataset_name: str = "dataset",
+                 variable_types: dict | None = None):
         self.llm = llm                 # any provider that fits the LLMClient "socket"
         self.df = df
         self.dataset_name = dataset_name   # printed on the PDF report
+        self.variable_types = variable_types   # confirmed by the user (None = Python guesses)
         self.history: list[dict] = []  # earlier questions and answers (the "memory")
         self.all_tool_results: list[dict] = []   # every tool result this session (for the number check)
-        columns = ", ".join(f"{c}: {t}" for c, t in df.dtypes.astype(str).items())
+        # V2: tell the AI each column's VARIABLE TYPE (e.g. "sex: binary"),
+        # so it asks for the right chart and summary.
+        columns = ", ".join(f"{c}: {t}" for c, t in resolve_types(df, variable_types).items())
         self.system_prompt = SYSTEM_PROMPT.format(columns=columns, wording_rules=WORDING_RULES)
 
     def _check_report_text(self, call, tool_log, question) -> dict | None:
@@ -130,7 +135,8 @@ class HEORAgent:
                     if problem:
                         result = problem          # do NOT make the PDF; let the AI fix its text
                     else:
-                        result = run_tool(call.name, call.arguments, self.df, outputs)
+                        result = run_tool(call.name, call.arguments, self.df, outputs,
+                                          self.variable_types)
                     tool_log.append((call.name, call.arguments, result))
                     messages.append({
                         "role": "tool",

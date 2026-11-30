@@ -10,7 +10,8 @@ import streamlit as st
 
 from tools.data_quality import assess_data_quality, plural
 from ui.ai_explain import show_ai_explanation
-from workflow.session import get_dataset, get_dataset_name
+from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
+                              variable_types_note)
 
 st.title("Data quality dashboard")
 st.caption("Problems are only flagged for human review. No records are changed or removed. "
@@ -23,9 +24,10 @@ if df is None:
     st.stop()
 
 st.write(f"File: **{get_dataset_name()}**")
+st.caption(variable_types_note())
 
 # ---- 2. Run Tool 2 (one call, returns a plain dict) ----
-quality = assess_data_quality(df)
+quality = assess_data_quality(df, get_variable_types())
 missing = quality["missing_values"]
 duplicates = quality["duplicates"]
 unexpected = quality["unexpected_values"]

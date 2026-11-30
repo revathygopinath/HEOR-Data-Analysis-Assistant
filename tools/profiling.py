@@ -16,23 +16,19 @@ Rules for every tool in this folder:
 
 import pandas as pd
 
-# The "is this an ID column?" rule lives in Tool 3. We reuse it, so the rule
-# is written only once (the AI tool registry uses the same rule).
-from tools.descriptive_stats import _is_id_column
+# V2: the variable types come from ONE place (tools/variable_types.py):
+# the user's confirmed types if there are any, otherwise Python's guesses.
+from tools.variable_types import GROUP_TYPES, NUMBER_TYPES, columns_of_type, resolve_types
 
 
-def profile_dataset(df: pd.DataFrame, sample_rows: int = 5) -> dict:
-    """Return a short description of the dataset."""
+def profile_dataset(df: pd.DataFrame, sample_rows: int = 5,
+                    variable_types: dict | None = None) -> dict:
+    """Return a short description of the dataset.
 
-    # select_dtypes picks columns by type. "number" = int and float columns.
-    numeric_cols = df.select_dtypes(include="number").columns.tolist()
-
-    # Text columns that are IDs (like patient_id). An ID is not a category,
-    # because every patient has a different value.
-    id_cols = [c for c in df.columns if c not in numeric_cols and _is_id_column(df[c])]
-
-    # Every other text column we treat as a category (yes/no, sex, stage ...).
-    categorical_cols = [c for c in df.columns if c not in numeric_cols and c not in id_cols]
+    variable_types: the types the user confirmed on the Variable Setup page.
+    None = not confirmed yet, so Python's guesses are used.
+    """
+    types = resolve_types(df, variable_types)
 
     return {
         "n_rows": int(len(df)),
@@ -40,9 +36,13 @@ def profile_dataset(df: pd.DataFrame, sample_rows: int = 5) -> dict:
         "column_names": df.columns.tolist(),
         # str(dtype) turns pandas types like int64 into plain text "int64"
         "column_types": {col: str(dtype) for col, dtype in df.dtypes.items()},
-        "numeric_columns": numeric_cols,
-        "categorical_columns": categorical_cols,
-        "id_columns": id_cols,
+        "variable_types": types,
+        "types_source": "confirmed by the user" if variable_types else "guessed by Python",
+        "numeric_columns": columns_of_type(types, *NUMBER_TYPES),
+        # binary (Yes/No) columns are counted like categories, so they are listed here too
+        "categorical_columns": columns_of_type(types, *GROUP_TYPES),
+        "date_columns": columns_of_type(types, "date"),
+        "id_columns": columns_of_type(types, "id"),
         # to_dict("records") gives a list of rows, each row a dict
         "sample_records": df.head(sample_rows).to_dict(orient="records"),
     }
