@@ -31,6 +31,31 @@ def get_dataset_name() -> str | None:
     return st.session_state.get(_NAME_KEY)
 
 
+# ---- V2: remember the uploaded FILE itself (not only the table) ----
+# Why: Streamlit forgets the file in the upload box when you move to another
+# page. For Excel we need the file again to switch worksheets, so we keep
+# its name and bytes here. These are the ORIGINAL bytes, never changed.
+_FILE_KEY = "uploaded_file"
+_SHEET_KEY = "chosen_sheet"
+
+
+def save_uploaded_file(file_name: str, file_bytes: bytes) -> None:
+    st.session_state[_FILE_KEY] = (file_name, file_bytes)
+
+
+def get_uploaded_file() -> tuple[str, bytes] | None:
+    """Return (file name, file bytes) of the last upload, or None."""
+    return st.session_state.get(_FILE_KEY)
+
+
+def save_chosen_sheet(sheet_name: str | None) -> None:
+    st.session_state[_SHEET_KEY] = sheet_name
+
+
+def get_chosen_sheet() -> str | None:
+    return st.session_state.get(_SHEET_KEY)
+
+
 # ---- Phase 3: the AI assistant's memory for this browser session ----
 _AGENT_KEY = "agent"
 _AGENT_FOR_KEY = "agent_dataset_name"

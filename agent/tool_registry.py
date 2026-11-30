@@ -34,6 +34,7 @@ MAX_LIST = 10    # never send the AI more than 10 row numbers / problems per lis
 # ---------------------------------------------------------------------------
 # Things the AI cannot "read" (a chart, a PDF) are kept here for the web page.
 # The AI only gets told "chart created" or "report created".
+#ToolOutputs stores the generated outputs.
 # ---------------------------------------------------------------------------
 @dataclass
 class ToolOutputs:

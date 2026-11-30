@@ -15,7 +15,7 @@ st.write(
 st.subheader("How to use it")
 st.markdown(
     """
-1. Go to **Upload** in the left menu and upload a CSV file.
+1. Go to **Upload** in the left menu and upload a CSV or Excel (.xlsx) file.
 2. Go to **Preview** to check the data looks right.
 3. **Data Quality**: missing values, duplicates, unexpected values and outliers.
 4. **Descriptive Analysis**: baseline characteristics and summary statistics.

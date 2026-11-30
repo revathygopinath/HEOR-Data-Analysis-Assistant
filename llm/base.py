@@ -42,7 +42,7 @@ class LLMReply:
 class LLMClient(ABC):
     """Every provider must have this one method."""
 
-    @abstractmethod
+    @abstractmethod #Every class that uses LLMClient as its base class must implement this chat() method before it can be instantiated."
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> LLMReply:
         """Send the conversation (and the list of tools) and get one reply back.
 
