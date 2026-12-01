@@ -8,18 +8,32 @@ import streamlit as st
 
 from agent.agent import HEORAgent
 from llm import LLMError, get_llm_client
+from tools.profiling import profile_dataset
 from workflow.session import (get_agent, get_chat_messages, get_dataset,
                               get_dataset_name, get_dictionary, get_variable_types, reset_chat,
                               variable_types_note)
 
-GUIDED_QUESTIONS = [
-    "Give me an overview of this dataset.",
-    "Show missing values.",
-    "Check duplicate records.",
-    "Summarise baseline characteristics.",
-    "Show the distribution of eGFR.",
-    "Generate a preliminary analysis report.",
-]
+
+
+def guided_questions(number_columns: list) -> list:
+    """Example questions that fit ANY dataset.
+
+    V1 always asked about eGFR (a kidney measure). Now the distribution
+    question uses the first number column of the uploaded data.
+    """
+    if number_columns:
+        distribution = f"Show the distribution of {number_columns[0]}."
+    else:
+        distribution = "Which columns are numbers and which are categories?"
+    return [
+        "Give me an overview of this dataset.",
+        "Show missing values.",
+        "Check duplicate records.",
+        "Summarise baseline characteristics.",
+        distribution,
+        "Generate a preliminary analysis report.",
+    ]
+
 
 st.title("AI Analysis Assistant")
 st.caption("Answers are exploratory. Every number comes from a Python tool, not from the AI. "
@@ -72,7 +86,8 @@ question = None
 if not messages:
     st.write("Try one of these questions:")
     cols = st.columns(3)
-    for k, q in enumerate(GUIDED_QUESTIONS):
+    number_cols = profile_dataset(df, variable_types=get_variable_types())["numeric_columns"]
+    for k, q in enumerate(guided_questions(number_cols)):
         if cols[k % 3].button(q, key=f"guided_{k}", width="stretch"):
             question = q
 

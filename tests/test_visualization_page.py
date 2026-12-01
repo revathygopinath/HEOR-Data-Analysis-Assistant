@@ -25,9 +25,10 @@ def test_page_without_data_shows_warning():
     assert "upload a CSV" in at.warning[0].value
 
 
-def test_histogram_starts_on_egfr(page):
+def test_histogram_starts_on_first_number_column(page):
+    # V2: no favourite CKD column any more; the first number column is shown first
     assert not page.exception
-    assert page.selectbox(key="chart_column").value == "eGFR"
+    assert page.selectbox(key="chart_column").value == "age"
     assert len(page.get("plotly_chart")) == 1
 
 

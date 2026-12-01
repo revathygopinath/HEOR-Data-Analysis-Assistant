@@ -57,7 +57,11 @@ def test_duplicates(df):
 
 
 def test_unexpected_values(df):
-    problems = assess_data_quality(df)["unexpected_values"]
+    # V2: the plausibility rules are given as inputs (no built-in CKD rules)
+    rules = {"ranges": {"age": (0, 120), "eGFR": (0, 200), "systolic_bp": (50, 300)},
+             "allowed": {"sex": ["Male", "Female"], "diabetes": ["Yes", "No"],
+                         "ckd_stage": ["G1", "G2", "G3a", "G3b", "G4", "G5"]}}
+    problems = assess_data_quality(df, **rules)["unexpected_values"]
     # We only compare column, row and value (not the long "reason" text).
     found = {(p["column"], p["row_number"], p["value"]) for p in problems}
     assert found == {("age", 6, 150.0), ("sex", 7, "Unknown")}

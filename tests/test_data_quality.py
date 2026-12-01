@@ -28,10 +28,28 @@ def test_duplicates_found():
     assert result["row_numbers"] == [4]      # 4th patient row copies the 2nd
 
 
+# V2: rules are given as inputs (there are no built-in disease rules any more)
+RANGES = {"age": (0, 120)}
+ALLOWED = {"sex": ["Male", "Female"]}
+
+
 def test_unexpected_values_found():
-    problems = check_unexpected(make_messy_df())
+    problems = check_unexpected(make_messy_df(), RANGES, ALLOWED)
     found = {(p["column"], p["row_number"]) for p in problems}
     assert found == {("age", 3), ("sex", 3)}    # the 3rd patient row
+
+
+def test_no_rules_means_not_checked():
+    assert check_unexpected(make_messy_df()) == []
+    result = assess_data_quality(make_messy_df())
+    assert result["unexpected_checked"] is False
+    assert "not checked" in result["note"]
+
+
+def test_rules_given_means_checked():
+    result = assess_data_quality(make_messy_df(), ranges=RANGES, allowed=ALLOWED)
+    assert result["unexpected_checked"] is True
+    assert len(result["unexpected_values"]) == 2
 
 
 def test_outlier_rule():

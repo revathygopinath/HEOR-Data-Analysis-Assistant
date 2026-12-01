@@ -9,21 +9,14 @@ import pandas as pd
 
 from tools.variable_types import NUMBER_TYPES, columns_of_type, resolve_types
 
-# Simple, sensible limits for common CKD columns.
-# A value outside these limits is "unexpected" (probably a typing error).
-# These are demo rules, not clinical rules.
-# V2 Step 3: these are only used when the user has NOT given a data dictionary.
-# With a dictionary, the user's own rules replace them completely.
-DEFAULT_RANGES = {
-    "age": (0, 120),
-    "eGFR": (0, 200),
-    "systolic_bp": (50, 300),
-}
-DEFAULT_ALLOWED = {
-    "sex": ["Male", "Female"],
-    "diabetes": ["Yes", "No"],
-    "ckd_stage": ["G1", "G2", "G3a", "G3b", "G4", "G5"],
-}
+# V2 Step 4: NO disease-specific rules live in the code any more.
+# V1 had CKD rules here (eGFR 0-200, ckd_stage G1-G5 ...). That only worked for
+# one kind of study. Now the rules come ONLY from the user's data dictionary
+# (validation/data_dictionary.py), as two simple inputs:
+#   ranges  = {column: (lowest, highest)}      e.g. {"age": (0, 120)}
+#   allowed = {column: [allowed values]}       e.g. {"sex": ["Male", "Female"]}
+# No rules = the unexpected-values check is skipped, and we SAY it was skipped.
+# (The old CKD rules now live in a file: data/synthetic_ckd_dictionary.csv)
 
 
 def _row_number(index_value) -> int:
@@ -75,10 +68,10 @@ def check_unexpected(df: pd.DataFrame, ranges=None, allowed=None) -> list:
 
     ranges  = {column: (lowest, highest)}
     allowed = {column: [allowed values]}
-    None = use the default demo rules above.
+    None = no rules, so nothing is checked.
     """
-    ranges = DEFAULT_RANGES if ranges is None else ranges
-    allowed = DEFAULT_ALLOWED if allowed is None else allowed
+    ranges = ranges or {}
+    allowed = allowed or {}
     problems = []
 
     for col, (low, high) in ranges.items():
@@ -132,12 +125,12 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
     """Run all four checks and add a short plain-English summary.
 
     ranges / allowed: rules from the user's data dictionary (see
-    validation/data_dictionary.py). None = no dictionary, use the demo rules.
+    validation/data_dictionary.py). None = no rules: this check is skipped.
     """
     missing = check_missing(df)
     duplicates = check_duplicates(df)
     unexpected = check_unexpected(df, ranges, allowed)
-    from_dictionary = ranges is not None or allowed is not None
+    rules_given = bool(ranges) or bool(allowed)
     outliers = check_outliers(df, variable_types)
 
     summary = []
@@ -158,10 +151,15 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
         "missing_values": missing,
         "duplicates": duplicates,
         "unexpected_values": unexpected,
+        # Were unexpected values checked at all? (only when the user gave rules)
+        "unexpected_checked": rules_given,
         # Where the plausibility rules came from (shown on the page and in the report)
-        "rules_source": "your data dictionary" if from_dictionary else "built-in demo rules",
+        "rules_source": "your data dictionary" if rules_given else "none (no rules were given)",
         "outliers": outliers,
         "summary": summary,
         "note": "Problems are flagged for human review. No records were changed or removed. "
-                "Row numbers count the first patient row as row 1.",
+                "Row numbers count the first patient row as row 1."
+                + ("" if rules_given else
+                   " Unexpected values were not checked, because no plausible ranges or "
+                   "allowed values were given (add a data dictionary to check them)."),
     }

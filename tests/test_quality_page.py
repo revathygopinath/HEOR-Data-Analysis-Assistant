@@ -26,4 +26,5 @@ def test_page_shows_the_right_numbers():
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["Columns with missing values"] == "1"
     assert metrics["Duplicate rows"] == "1"
-    assert metrics["Unexpected values"] == "1"
+    # V2: no built-in rules, so the page says "not checked" (rules come with the data dictionary)
+    assert metrics["Unexpected values"] == "not checked"

@@ -51,9 +51,8 @@ if not options:
     st.info("This dataset has no suitable columns for this chart type.")
     st.stop()
 
-# Start on eGFR if the dataset has it (it is the main CKD measure)
-start = options.index("eGFR") if "eGFR" in options else 0
-column = st.selectbox("Column", options, index=start, key="chart_column")
+# V2: no favourite column (V1 started on eGFR, which only CKD data has).
+column = st.selectbox("Column", options, key="chart_column")
 
 group_by = None
 if chart_type == "box" and category_cols:

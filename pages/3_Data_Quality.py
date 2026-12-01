@@ -42,7 +42,8 @@ n_outliers = sum(info["count"] for info in outliers.values())
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Columns with missing values", len(cols_with_missing))
 c2.metric("Duplicate rows", duplicates["count"])
-c3.metric("Unexpected values", len(unexpected))
+c3.metric("Unexpected values",
+          len(unexpected) if quality["unexpected_checked"] else "not checked")
 c4.metric("Possible outliers", n_outliers)
 
 # ---- 4. Short summary in plain words ----
@@ -72,7 +73,13 @@ else:
     st.dataframe(dup_rows, width="stretch")
 
 st.subheader("3. Unexpected values")
-if not unexpected:
+if not quality["unexpected_checked"]:
+    # V2 Step 4: there are no built-in disease rules any more. Rules come from YOU.
+    st.info("Not checked. The app needs your rules for this: a plausible range (e.g. age "
+            "0 to 120) or allowed values (e.g. Male, Female). Add them on the "
+            "**Data Dictionary** page. Very high or low numbers are still flagged below "
+            "as possible outliers.")
+elif not unexpected:
     st.success("No unexpected values found.")
 else:
     unexpected_table = pd.DataFrame(unexpected)
@@ -80,11 +87,8 @@ else:
     # A table column must have one type, so we show every value as text.
     unexpected_table["value"] = unexpected_table["value"].astype(str)
     st.dataframe(unexpected_table, hide_index=True, width="stretch")
-if quality["rules_source"] == "your data dictionary":
+if quality["unexpected_checked"]:
     st.caption("Plausible ranges and allowed values come from your data dictionary.")
-else:
-    st.caption("Plausible ranges and allowed values are simple built-in demo rules, not "
-               "clinical rules. Add your own on the **Variable Setup** page (data dictionary).")
 
 st.subheader("4. Possible outliers (IQR rule)")
 outlier_table = pd.DataFrame(

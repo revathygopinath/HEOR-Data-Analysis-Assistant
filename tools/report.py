@@ -41,8 +41,9 @@ LIMITATIONS = [
     "This is an exploratory, preliminary analysis. It is not a validated or final result.",
     "No records were changed or removed. Duplicates and unexpected values are still "
     "included in the statistics and are listed for human review.",
-    "Plausible ranges and allowed values come from the user's data dictionary. Without a "
-    "dictionary, simple demo rules are used; these are not clinical reference ranges.",
+    "Unexpected values are only checked for columns that have a plausible range or a list "
+    "of allowed values in the user's data dictionary. Without a dictionary, only the IQR "
+    "outlier rule is used.",
     "No statistical tests, predictions, economic outcomes or treatment advice are given.",
     "Intended for synthetic or de-identified data only.",
 ]

@@ -101,6 +101,7 @@ def _run_quality(df, inputs, outputs, types, dictionary):
                        "row_numbers": q["duplicates"]["row_numbers"][:MAX_LIST]},
         "unexpected_values": q["unexpected_values"][:MAX_LIST],
         "n_unexpected_values": len(q["unexpected_values"]),
+        "unexpected_values_checked": q["unexpected_checked"],
         "plausibility_rules_from": q["rules_source"],
         "outliers": {c: {"count": o["count"], "lower_limit": o["lower_limit"],
                          "upper_limit": o["upper_limit"]}
@@ -153,8 +154,9 @@ TOOLS = {
         NoInputs, _run_profile),
     "assess_data_quality": (
         "Data-quality check: missing values per column, duplicate rows, unexpected "
-        "values (outside plausible ranges or not in allowed categories) and possible "
-        "outliers (IQR rule). Only reports problems; never changes data.",
+        "values (outside plausible ranges or not in allowed categories; only checked when "
+        "the user gave a data dictionary) and possible outliers (IQR rule). Only reports "
+        "problems; never changes data.",
         NoInputs, _run_quality),
     "describe_dataset": (
         "Descriptive statistics / baseline characteristics. Numbers: n, missing, mean, "
