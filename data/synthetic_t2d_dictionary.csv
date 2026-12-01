@@ -1,0 +1,12 @@
+column,label,unit,allowed_values,min,max
+subject_id,Subject ID,,,,
+age_years,Age,years,,18,100
+gender,Sex,,F; M,,
+bmi,Body mass index,kg/m2,,12,70
+hba1c_percent,HbA1c,%,,3,20
+fasting_glucose_mmol,Fasting plasma glucose,mmol/L,,2,35
+smoking_status,Smoking status,,Never; Former; Current,,
+insulin_use,Uses insulin,,0; 1,,
+treatment_line,Line of glucose-lowering treatment,,1; 2; 3,,
+diagnosis_date,Date of T2D diagnosis,,,,
+region,Region,,North; South; East; West,,

@@ -10,7 +10,7 @@ import streamlit as st
 from tools.descriptive_stats import describe_dataset
 from ui.ai_explain import show_ai_explanation
 from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
-                              variable_types_note)
+                              variable_types_note, data_version_note)
 
 st.title("Descriptive analysis")
 st.caption("Descriptive statistics only. Missing values are left out of each calculation. "
@@ -24,6 +24,7 @@ if df is None:
 
 st.write(f"File: **{get_dataset_name()}**")
 st.caption(variable_types_note())
+st.caption(data_version_note())
 
 # ---- 2. Run Tool 3 (one call, returns a plain dict) ----
 stats = describe_dataset(df, get_variable_types())

@@ -10,8 +10,8 @@ import streamlit as st
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
-from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
-                              variable_types_note)
+from workflow.session import (get_changes, get_dataset, get_dataset_name, get_dictionary, get_variable_types,
+                              variable_types_note, data_version_note)
 
 st.title("Downloadable report")
 st.caption("A preliminary, exploratory report for human review. Not clinical advice.")
@@ -24,6 +24,7 @@ if df is None:
 
 st.write(f"File: **{get_dataset_name()}**")
 st.caption(variable_types_note())
+st.caption(data_version_note())
 
 st.markdown(
     """
@@ -71,7 +72,8 @@ pdf_bytes = generate_report(df, get_dataset_name() or "dataset",
                             explanation=explanation_text,
                             chart_columns=chart_columns,
                             variable_types=types,
-                            dictionary=get_dictionary())
+                            dictionary=get_dictionary(),
+                            changes=get_changes())
 
 st.download_button(
     "Download PDF report",

@@ -12,6 +12,8 @@ decision in one file.
 import pandas as pd
 import streamlit as st
 
+from tools.analysis_copy import apply_changes
+
 _DATA_KEY = "dataset"
 _NAME_KEY = "dataset_name"
 
@@ -22,9 +24,23 @@ def save_dataset(df: pd.DataFrame, file_name: str) -> None:
     st.session_state[_NAME_KEY] = file_name
 
 
-def get_dataset() -> pd.DataFrame | None:
-    """Return the uploaded table, or None if nothing is uploaded yet."""
+def get_original_dataset() -> pd.DataFrame | None:
+    """The table EXACTLY as uploaded. Nothing ever changes it."""
     return st.session_state.get(_DATA_KEY)
+
+
+def get_dataset() -> pd.DataFrame | None:
+    """The table to ANALYSE (V2 Step 6).
+
+    No approved changes -> the original.
+    Approved changes    -> the analysis copy = original + changes.
+    Every page calls this one function, so every page analyses the same data.
+    """
+    original = get_original_dataset()
+    changes = get_changes()
+    if original is None or not changes:
+        return original
+    return apply_changes(original, changes)
 
 
 def get_dataset_name() -> str | None:
@@ -102,6 +118,46 @@ def get_dictionary() -> dict | None:
     if dataset_name != get_dataset_name():
         return None
     return dictionary
+
+
+# ---- V2 Step 6: the approved changes that make the analysis copy ----
+# We keep only the LIST of changes (see tools/analysis_copy.py), saved with the
+# dataset name. A new file or another Excel sheet starts with no changes.
+_CHANGES_KEY = "data_changes"
+
+
+def get_changes() -> list:
+    dataset_name, changes = st.session_state.get(_CHANGES_KEY, (None, []))
+    return changes if dataset_name == get_dataset_name() else []
+
+
+def _save_changes(changes: list) -> None:
+    st.session_state[_CHANGES_KEY] = (get_dataset_name(), changes)
+    # The data changed, so the AI chat and AI explanations no longer fit
+    reset_chat()
+    st.session_state.pop(_EXPLAIN_KEY, None)
+
+
+def add_change(change: dict) -> None:
+    _save_changes(get_changes() + [change])
+
+
+def undo_last_change() -> None:
+    _save_changes(get_changes()[:-1])
+
+
+def reset_changes() -> None:
+    """Back to the original data."""
+    _save_changes([])
+
+
+def data_version_note() -> str:
+    """One line for the top of each analysis page: which data is analysed."""
+    n = len(get_changes())
+    if n == 0:
+        return "Analysing: the **original data** (no changes)."
+    return (f"Analysing: an **analysis copy** with {n} approved change(s). "
+            "The original data is kept unchanged. See **Data Quality Changes**.")
 
 
 def variable_types_note() -> str:

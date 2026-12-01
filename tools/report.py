@@ -26,6 +26,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import describe_dataset
+from tools.analysis_copy import describe_change
 from tools.profiling import profile_dataset
 from validation.data_dictionary import dictionary_as_table, dictionary_to_rules
 
@@ -39,8 +40,9 @@ METHODS = [
 ]
 LIMITATIONS = [
     "This is an exploratory, preliminary analysis. It is not a validated or final result.",
-    "No records were changed or removed. Duplicates and unexpected values are still "
-    "included in the statistics and are listed for human review.",
+    "The uploaded file was never changed. Unless the analyst approved a change (listed in "
+    "section 1), duplicates and unexpected values are still included in the statistics "
+    "and are listed for human review.",
     "Unexpected values are only checked for columns that have a plausible range or a list "
     "of allowed values in the user's data dictionary. Without a dictionary, only the IQR "
     "outlier rule is used.",
@@ -119,7 +121,8 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
                     explanation: str | None = None,
                     chart_columns: list[str] | None = None,
                     variable_types: dict | None = None,
-                    dictionary: dict | None = None) -> bytes:
+                    dictionary: dict | None = None,
+                    changes: list | None = None) -> bytes:
     """Build the PDF and return it as bytes (Streamlit can offer bytes as a download).
 
     explanation: text from the AI (Phase 3/4). Until then we leave a placeholder.
@@ -142,6 +145,19 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
 
     # --- 1. Overview (Tool 1) ---
     story.append(Paragraph("1. Dataset overview", H2))
+    # V2 Step 6: say clearly WHICH data was analysed
+    if changes:
+        story.append(Paragraph(
+            f"<b>Data analysed: an analysis copy</b> of the uploaded file with "
+            f"{len(changes)} change(s) approved by the analyst. The original file was not "
+            "changed. The changes were:", P))
+        for change in changes:
+            story.append(Paragraph(f"&bull; {_safe_text(describe_change(change))} "
+                                   f"(issue: {_safe_text(change['issue'])})", P))
+        story.append(Spacer(1, 6))
+    else:
+        story.append(Paragraph("<b>Data analysed: the original uploaded file</b>, with no "
+                               "changes.", P))
     story.append(Paragraph(
         f"{profile['n_rows']} rows and {profile['n_columns']} columns. "
         f"Number columns: {', '.join(profile['numeric_columns']) or 'none'}. "

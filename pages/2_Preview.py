@@ -3,7 +3,7 @@
 import streamlit as st
 
 from config.settings import PREVIEW_ROWS
-from workflow.session import get_dataset, get_dataset_name
+from workflow.session import data_version_note, get_dataset, get_dataset_name
 
 st.title("Dataset preview")
 
@@ -13,6 +13,7 @@ if df is None:
     st.stop()                       # stop running the rest of this page
 
 st.write(f"File: **{get_dataset_name()}**")
+st.caption(data_version_note())
 
 col1, col2 = st.columns(2)
 col1.metric("Rows", len(df))

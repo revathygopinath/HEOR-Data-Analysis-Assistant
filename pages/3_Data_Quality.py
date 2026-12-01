@@ -14,10 +14,11 @@ from ui.ai_explain import show_ai_explanation
 from ui.issue_cards import show_issue_card
 from validation.data_dictionary import dictionary_to_rules
 from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
-                              variable_types_note)
+                              variable_types_note, data_version_note)
 
 st.title("Data quality dashboard")
-st.caption("Problems are only flagged for human review. No records are changed or removed. "
+st.caption("Problems are flagged for human review. Your original data is never changed: "
+           "'Apply' only changes the analysis copy. "
            "Row numbers count the first patient row as row 1.")
 
 # ---- 1. We need data first ----
@@ -28,6 +29,7 @@ if df is None:
 
 st.write(f"File: **{get_dataset_name()}**")
 st.caption(variable_types_note())
+st.caption(data_version_note())
 
 # ---- 2. Run Tool 2 (one call, returns a plain dict) ----
 ranges, allowed = dictionary_to_rules(get_dictionary())   # None, None = no dictionary
@@ -67,9 +69,11 @@ else:
     st.write(f"{plural(duplicates['count'], 'row')} "
              f"{'is an exact copy' if duplicates['count'] == 1 else 'are exact copies'} "
              f"of an earlier row:")
-    # Row numbers start at 1, but .iloc (pick rows by position) starts at 0, so we subtract 1.
+    # Row number r is index r - 1 (rows start at 1, pandas starts at 0).
+    # We use .loc (by label), not .iloc (by position): in the analysis copy some
+    # rows may be excluded, but every row keeps its own row number.
     rows = duplicates["row_numbers"]
-    dup_rows = df.iloc[[r - 1 for r in rows]].copy()
+    dup_rows = df.loc[[r - 1 for r in rows]].copy()
     dup_rows.index = rows                     # show the same row numbers as the summary
     dup_rows.index.name = "row"
     st.dataframe(dup_rows, width="stretch")

@@ -9,9 +9,9 @@ import streamlit as st
 from agent.agent import HEORAgent
 from llm import LLMError, get_llm_client
 from tools.profiling import profile_dataset
-from workflow.session import (get_agent, get_chat_messages, get_dataset,
+from workflow.session import (get_agent, get_changes, get_chat_messages, get_dataset,
                               get_dataset_name, get_dictionary, get_variable_types, reset_chat,
-                              variable_types_note)
+                              variable_types_note, data_version_note)
 
 
 
@@ -45,10 +45,12 @@ if df is None:
     st.warning("No dataset yet. Please upload a CSV on the Upload page first.")
     st.stop()
 st.caption(variable_types_note())
+st.caption(data_version_note())
 
 try:
     agent = get_agent(lambda: HEORAgent(get_llm_client(), df, get_dataset_name(),
-                                        get_variable_types(), get_dictionary()))
+                                        get_variable_types(), get_dictionary(),
+                                        get_changes()))
 except LLMError as err:                       # e.g. no API key in .env
     st.error(str(err))
     st.stop()

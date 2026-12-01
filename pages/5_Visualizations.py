@@ -9,7 +9,7 @@ import streamlit as st
 from tools.profiling import profile_dataset
 from tools.visualization import ChartError, make_chart
 from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
-                              variable_types_note)
+                              variable_types_note, data_version_note)
 
 MAX_CATEGORIES = 20     # a bar chart with more bars than this is hard to read
 
@@ -25,6 +25,7 @@ if df is None:
 
 st.write(f"File: **{get_dataset_name()}**")
 st.caption(variable_types_note())
+st.caption(data_version_note())
 
 # ---- 2. Which columns can go in which chart? (Tool 1 tells us the types) ----
 types = get_variable_types()          # confirmed types, or None = Python's guesses

@@ -1,0 +1,8 @@
+column,label,unit,allowed_values,min,max
+patient_id,Patient ID,,,,
+age,Age,years,,0,120
+sex,Sex,,Male; Female,,
+eGFR,Estimated glomerular filtration rate,mL/min/1.73m2,,0,200
+diabetes,Diabetes,,Yes; No,,
+systolic_bp,Systolic blood pressure,mmHg,,50,300
+ckd_stage,CKD stage,,G1; G2; G3a; G3b; G4; G5,,

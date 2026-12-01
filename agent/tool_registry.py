@@ -43,6 +43,7 @@ class ToolOutputs:
     charts: list = field(default_factory=list)   # Plotly figures, newest last
     report_pdf: bytes | None = None
     dataset_name: str = "dataset"                # shown on the PDF (set by the agent)
+    data_changes: list = field(default_factory=list)   # approved changes (listed on the PDF)
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +86,10 @@ def _run_profile(df, inputs, outputs, types, dictionary):
     result = {k: p[k] for k in ("n_rows", "n_columns", "variable_types", "types_source",
                                 "numeric_columns", "categorical_columns", "date_columns",
                                 "id_columns", "sample_records")}
+    # V2 Step 6: tell the AI if it is looking at the original or an analysis copy
+    result["data_version"] = (f"analysis copy with {len(outputs.data_changes)} approved "
+                              "change(s); the original file is unchanged"
+                              if outputs.data_changes else "original data, no changes")
     if dictionary:
         # Labels and units the USER wrote, so the AI may use them (e.g. "Age (years)")
         result["labels_and_units"] = {c: {"label": e["label"], "unit": e["unit"]}
@@ -117,6 +122,8 @@ def _run_issues(df, inputs, outputs, types, dictionary):
     issues = explain_quality_issues(df, types, ranges, allowed)
     for issue in issues:                                  # keep the message short
         issue["row_numbers"] = issue["row_numbers"][:MAX_LIST]
+        issue.pop("changes", None)                        # page buttons only, not for the AI
+        issue.pop("replace_with", None)
     return {
         "issues": issues[:MAX_LIST],
         "n_issues": len(issues),
@@ -151,6 +158,7 @@ def _run_chart(df, inputs, outputs, types, dictionary):
 
 def _run_report(df, inputs, outputs, types, dictionary):
     outputs.report_pdf = generate_report(df, dataset_name=outputs.dataset_name,
+                                         changes=outputs.data_changes,
                                          explanation=inputs.explanation,
                                          variable_types=types, dictionary=dictionary)
     return {"report_created": True,

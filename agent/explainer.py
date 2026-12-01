@@ -131,6 +131,8 @@ def explain_issue(llm: LLMClient, issue: dict) -> Explanation:
     The AI gets no tools and no data table: only this one issue.
     Every number in its answer is checked against the issue's own numbers.
     """
+    # The page's button data ("changes") is not needed by the AI
+    issue = {k: v for k, v in issue.items() if k not in ("changes", "replace_with")}
     prompt = ISSUE_PROMPT.format(wording_rules=WORDING_RULES,
                                  issue=json.dumps(issue, default=str))
     reply = llm.chat([{"role": "user", "content": prompt}], tools=None)

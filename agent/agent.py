@@ -72,12 +72,14 @@ class AgentAnswer:
 
 class HEORAgent:
     def __init__(self, llm: LLMClient, df: pd.DataFrame, dataset_name: str = "dataset",
-                 variable_types: dict | None = None, dictionary: dict | None = None):
+                 variable_types: dict | None = None, dictionary: dict | None = None,
+                 changes: list | None = None):
         self.llm = llm                 # any provider that fits the LLMClient "socket"
         self.df = df
         self.dataset_name = dataset_name   # printed on the PDF report
         self.variable_types = variable_types   # confirmed by the user (None = Python guesses)
         self.dictionary = dictionary           # the user's data dictionary (None = none)
+        self.changes = changes or []           # approved changes: df is then the analysis copy
         self.history: list[dict] = []  # earlier questions and answers (the "memory")
         self.all_tool_results: list[dict] = []   # every tool result this session (for the number check)
         # V2: tell the AI each column's VARIABLE TYPE (e.g. "sex: binary"),
@@ -106,7 +108,8 @@ class HEORAgent:
                          f"tool to get them, then call generate_report again."}
 
     def ask(self, question: str) -> AgentAnswer:
-        outputs = ToolOutputs(dataset_name=self.dataset_name)   # charts / PDF for this question
+        outputs = ToolOutputs(dataset_name=self.dataset_name,   # charts / PDF for this question
+                              data_changes=self.changes)
         tool_log = []
         messages = ([{"role": "system", "content": self.system_prompt}]
                     + self.history
