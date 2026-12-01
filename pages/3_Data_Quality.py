@@ -9,7 +9,9 @@ import pandas as pd
 import streamlit as st
 
 from tools.data_quality import assess_data_quality, plural
+from tools.quality_issues import explain_quality_issues
 from ui.ai_explain import show_ai_explanation
+from ui.issue_cards import show_issue_card
 from validation.data_dictionary import dictionary_to_rules
 from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
                               variable_types_note)
@@ -100,5 +102,15 @@ st.dataframe(outlier_table, hide_index=True, width="stretch")
 st.caption("A value is a possible outlier if it is below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR. "
            "Outliers are not always errors. A human should check them.")
 
-# ---- 6. Optional: ask the AI to explain the results above ----
+# ---- 6. V2 Step 5: every issue explained, one card each ----
+st.subheader("5. Each issue explained")
+st.write("For each issue: why it matters, how it changes the results (Python calculates "
+         "them with and without the problem rows), and what could be done.")
+issues = explain_quality_issues(df, get_variable_types(), ranges, allowed)
+if not issues:
+    st.success("No issues to explain.")
+for issue in issues:
+    show_issue_card(issue)
+
+# ---- 7. Optional: ask the AI to explain the results above ----
 show_ai_explanation("data_quality")

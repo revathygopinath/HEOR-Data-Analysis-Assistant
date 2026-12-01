@@ -100,3 +100,39 @@ def explain(llm: LLMClient, df: pd.DataFrame, topic: str,
     # 3. Do not trust the AI: check every number against the tool results
     unverified = find_unverified_numbers(text, list(results.values()))
     return Explanation(text=text, unverified_numbers=unverified)
+
+
+# ---------------------------------------------------------------------------
+# V2 Step 5: reword ONE data-quality issue in plain English
+# ---------------------------------------------------------------------------
+ISSUE_PROMPT = """You are an HEOR / real-world-evidence data analysis assistant.
+Python has already found ONE data-quality issue and calculated its effect.
+Rewrite it in simple, friendly English for a non-statistician (about 100 words):
+1. what the issue is,
+2. why it matters, using the "with" and "without" numbers to show the effect,
+3. the possible actions, as a short list. Do NOT choose one: the analyst decides.
+
+RULES
+1. Use ONLY numbers that appear in the issue below. Copy them exactly. Do not do any
+   arithmetic (no differences, ratios or new percentages).
+2. This is EXPLORATORY. No clinical advice. Never say the data was changed: nothing
+   has been changed yet.
+3. Plain text only: no tables.
+
+{wording_rules}
+ISSUE (JSON):
+{issue}
+"""
+
+
+def explain_issue(llm: LLMClient, issue: dict) -> Explanation:
+    """Ask the AI to REWORD one issue that Python already explained.
+
+    The AI gets no tools and no data table: only this one issue.
+    Every number in its answer is checked against the issue's own numbers.
+    """
+    prompt = ISSUE_PROMPT.format(wording_rules=WORDING_RULES,
+                                 issue=json.dumps(issue, default=str))
+    reply = llm.chat([{"role": "user", "content": prompt}], tools=None)
+    text = reply.text or "(The AI gave an empty answer.)"
+    return Explanation(text=text, unverified_numbers=find_unverified_numbers(text, [issue]))

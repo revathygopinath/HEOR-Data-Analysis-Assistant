@@ -18,9 +18,10 @@ def df():
     })
 
 
-def test_menu_has_all_five_tools():
+def test_menu_has_all_six_tools():
+    # V2 Step 5 added "explain_quality_issues" to the original 5 tools
     names = [t["function"]["name"] for t in get_tool_schemas()]
-    assert names == list(TOOLS) and len(names) == 5
+    assert names == list(TOOLS) and len(names) == 6
 
 
 def test_profile_runs(df):

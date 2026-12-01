@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, ValidationError
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import summarize_categorical, summarize_numeric
 from tools.profiling import profile_dataset
+from tools.quality_issues import explain_quality_issues
 from tools.report import generate_report
 from tools.variable_types import GROUP_TYPES, NUMBER_TYPES, resolve_types
 from tools.visualization import ChartError, make_chart
@@ -111,6 +112,19 @@ def _run_quality(df, inputs, outputs, types, dictionary):
     }
 
 
+def _run_issues(df, inputs, outputs, types, dictionary):
+    ranges, allowed = dictionary_to_rules(dictionary)
+    issues = explain_quality_issues(df, types, ranges, allowed)
+    for issue in issues:                                  # keep the message short
+        issue["row_numbers"] = issue["row_numbers"][:MAX_LIST]
+    return {
+        "issues": issues[:MAX_LIST],
+        "n_issues": len(issues),
+        "note": "Nothing has been changed. Each issue lists possible actions; the analyst "
+                "decides. The 'with' and 'without' numbers were calculated by Python.",
+    }
+
+
 def _run_describe(df, inputs, outputs, types, dictionary):
     cols = inputs.columns or list(df.columns)
     unknown = [c for c in cols if c not in df.columns]
@@ -158,6 +172,12 @@ TOOLS = {
         "the user gave a data dictionary) and possible outliers (IQR rule). Only reports "
         "problems; never changes data.",
         NoInputs, _run_quality),
+    "explain_quality_issues": (
+        "Explain each data-quality issue one by one: why it matters, how it changes the "
+        "results (n, mean, median, SD or category counts WITH and WITHOUT the problem "
+        "rows, calculated by Python) and the possible actions. Use this when the user "
+        "asks why an issue matters, what its effect is, or what could be done about it.",
+        NoInputs, _run_issues),
     "describe_dataset": (
         "Descriptive statistics / baseline characteristics. Numbers: n, missing, mean, "
         "SD, median, Q1, Q3, min, max. Categories: count and percent of each value.",
