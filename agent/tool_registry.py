@@ -28,6 +28,7 @@ from tools.profiling import profile_dataset
 from tools.report import generate_report
 from tools.variable_types import GROUP_TYPES, NUMBER_TYPES, resolve_types
 from tools.visualization import ChartError, make_chart
+from validation.data_dictionary import dictionary_to_rules
 
 MAX_LIST = 10    # never send the AI more than 10 row numbers / problems per list
 
@@ -75,17 +76,24 @@ class ReportInputs(BaseModel):
 # ---------------------------------------------------------------------------
 # 2. Small wrappers: run the Phase 2 tool, then make the answer SHORT for the AI
 # ---------------------------------------------------------------------------
-# V2: every wrapper also gets "types": the user's confirmed variable types
-# (or None = not confirmed, then the tools use Python's guesses).
-def _run_profile(df, inputs, outputs, types):
+# V2: every wrapper also gets
+#   "types":      the user's confirmed variable types (None = Python's guesses)
+#   "dictionary": the user's data dictionary         (None = no dictionary)
+def _run_profile(df, inputs, outputs, types, dictionary):
     p = profile_dataset(df, sample_rows=3, variable_types=types)
-    return {k: p[k] for k in ("n_rows", "n_columns", "variable_types", "types_source",
-                              "numeric_columns", "categorical_columns", "date_columns",
-                              "id_columns", "sample_records")}
+    result = {k: p[k] for k in ("n_rows", "n_columns", "variable_types", "types_source",
+                                "numeric_columns", "categorical_columns", "date_columns",
+                                "id_columns", "sample_records")}
+    if dictionary:
+        # Labels and units the USER wrote, so the AI may use them (e.g. "Age (years)")
+        result["labels_and_units"] = {c: {"label": e["label"], "unit": e["unit"]}
+                                      for c, e in dictionary.items() if e["label"] or e["unit"]}
+    return result
 
 
-def _run_quality(df, inputs, outputs, types):
-    q = assess_data_quality(df, types)
+def _run_quality(df, inputs, outputs, types, dictionary):
+    ranges, allowed = dictionary_to_rules(dictionary)
+    q = assess_data_quality(df, types, ranges, allowed)
     return {
         # only columns that HAVE missing values, to keep it short
         "missing_values": {c: m for c, m in q["missing_values"].items() if m["count"] > 0},
@@ -93,6 +101,7 @@ def _run_quality(df, inputs, outputs, types):
                        "row_numbers": q["duplicates"]["row_numbers"][:MAX_LIST]},
         "unexpected_values": q["unexpected_values"][:MAX_LIST],
         "n_unexpected_values": len(q["unexpected_values"]),
+        "plausibility_rules_from": q["rules_source"],
         "outliers": {c: {"count": o["count"], "lower_limit": o["lower_limit"],
                          "upper_limit": o["upper_limit"]}
                      for c, o in q["outliers"].items()},
@@ -101,7 +110,7 @@ def _run_quality(df, inputs, outputs, types):
     }
 
 
-def _run_describe(df, inputs, outputs, types):
+def _run_describe(df, inputs, outputs, types, dictionary):
     cols = inputs.columns or list(df.columns)
     unknown = [c for c in cols if c not in df.columns]
     if unknown:
@@ -116,7 +125,7 @@ def _run_describe(df, inputs, outputs, types):
     }
 
 
-def _run_chart(df, inputs, outputs, types):
+def _run_chart(df, inputs, outputs, types, dictionary):
     fig = make_chart(df, inputs.chart_type, inputs.column, inputs.group_by,
                      variable_types=types)
     outputs.charts.append(fig)
@@ -125,10 +134,10 @@ def _run_chart(df, inputs, outputs, types):
                     "not describe its shape. Use describe_dataset for numbers."}
 
 
-def _run_report(df, inputs, outputs, types):
+def _run_report(df, inputs, outputs, types, dictionary):
     outputs.report_pdf = generate_report(df, dataset_name=outputs.dataset_name,
                                          explanation=inputs.explanation,
-                                         variable_types=types)
+                                         variable_types=types, dictionary=dictionary)
     return {"report_created": True,
             "note": "The PDF is ready for the user to download from the page."}
 
@@ -177,11 +186,13 @@ def get_tool_schemas() -> list[dict]:
 
 
 def run_tool(name: str, arguments: dict | None, df: pd.DataFrame,
-             outputs: ToolOutputs, variable_types: dict | None = None) -> dict:
+             outputs: ToolOutputs, variable_types: dict | None = None,
+             dictionary: dict | None = None) -> dict:
     """Run one tool the AI asked for. NEVER crashes: problems come back as {"error": ...}
     so the AI can read the problem, and fix its request or explain it to the user.
 
     variable_types: the types the user confirmed (None = use Python's guesses).
+    dictionary: the user's data dictionary (None = no dictionary).
     The AI does NOT choose these. They come from the Variable Setup page."""
     if name not in TOOLS:
         return {"error": f"There is no tool called '{name}'. Tools: {list(TOOLS)}"}
@@ -195,7 +206,7 @@ def run_tool(name: str, arguments: dict | None, df: pd.DataFrame,
         return {"error": f"Invalid inputs for {name}: {err.errors(include_url=False)}"}
 
     try:
-        return function(df, inputs, outputs, variable_types)
+        return function(df, inputs, outputs, variable_types, dictionary)
     except (ChartError, ValueError, KeyError) as err:        # expected, "user-level" problems
         return {"error": str(err)}
     except Exception as err:                                 # anything unexpected

@@ -11,7 +11,9 @@ from tools.variable_types import NUMBER_TYPES, columns_of_type, resolve_types
 
 # Simple, sensible limits for common CKD columns.
 # A value outside these limits is "unexpected" (probably a typing error).
-# These are demo rules, not clinical rules. Change them for your own data.
+# These are demo rules, not clinical rules.
+# V2 Step 3: these are only used when the user has NOT given a data dictionary.
+# With a dictionary, the user's own rules replace them completely.
 DEFAULT_RANGES = {
     "age": (0, 120),
     "eGFR": (0, 200),
@@ -61,8 +63,20 @@ def check_duplicates(df: pd.DataFrame) -> dict:
     }
 
 
+def _range_reason(value: float, low: float, high: float) -> str:
+    """Plain words for WHY a number is unexpected. A missing limit is +/- infinity."""
+    if value < low:
+        return f"below the plausible minimum ({low:g})"
+    return f"above the plausible maximum ({high:g})"
+
+
 def check_unexpected(df: pd.DataFrame, ranges=None, allowed=None) -> list:
-    """Numbers outside a sensible range, and categories not in the allowed list."""
+    """Numbers outside a plausible range, and categories not in the allowed list.
+
+    ranges  = {column: (lowest, highest)}
+    allowed = {column: [allowed values]}
+    None = use the default demo rules above.
+    """
     ranges = DEFAULT_RANGES if ranges is None else ranges
     allowed = DEFAULT_ALLOWED if allowed is None else allowed
     problems = []
@@ -74,7 +88,7 @@ def check_unexpected(df: pd.DataFrame, ranges=None, allowed=None) -> list:
         for row_number, value in bad[col].items():
             problems.append({"column": col, "row_number": _row_number(row_number),
                              "value": float(value),
-                             "reason": f"outside expected range {low}-{high}"})
+                             "reason": _range_reason(float(value), low, high)})
 
     for col, ok_values in allowed.items():
         if col not in df.columns:
@@ -113,11 +127,17 @@ def check_outliers(df: pd.DataFrame, variable_types: dict | None = None) -> dict
     return result
 
 
-def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None) -> dict:
-    """Run all four checks and add a short plain-English summary."""
+def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
+                        ranges: dict | None = None, allowed: dict | None = None) -> dict:
+    """Run all four checks and add a short plain-English summary.
+
+    ranges / allowed: rules from the user's data dictionary (see
+    validation/data_dictionary.py). None = no dictionary, use the demo rules.
+    """
     missing = check_missing(df)
     duplicates = check_duplicates(df)
-    unexpected = check_unexpected(df)
+    unexpected = check_unexpected(df, ranges, allowed)
+    from_dictionary = ranges is not None or allowed is not None
     outliers = check_outliers(df, variable_types)
 
     summary = []
@@ -138,6 +158,8 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None) ->
         "missing_values": missing,
         "duplicates": duplicates,
         "unexpected_values": unexpected,
+        # Where the plausibility rules came from (shown on the page and in the report)
+        "rules_source": "your data dictionary" if from_dictionary else "built-in demo rules",
         "outliers": outliers,
         "summary": summary,
         "note": "Problems are flagged for human review. No records were changed or removed. "

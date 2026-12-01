@@ -27,6 +27,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import describe_dataset
 from tools.profiling import profile_dataset
+from validation.data_dictionary import dictionary_as_table, dictionary_to_rules
 
 METHODS = [
     "Numbers were calculated with Python (pandas). No number was produced by an AI model.",
@@ -40,7 +41,8 @@ LIMITATIONS = [
     "This is an exploratory, preliminary analysis. It is not a validated or final result.",
     "No records were changed or removed. Duplicates and unexpected values are still "
     "included in the statistics and are listed for human review.",
-    "Plausible-value ranges are simple demo rules, not clinical reference ranges.",
+    "Plausible ranges and allowed values come from the user's data dictionary. Without a "
+    "dictionary, simple demo rules are used; these are not clinical reference ranges.",
     "No statistical tests, predictions, economic outcomes or treatment advice are given.",
     "Intended for synthetic or de-identified data only.",
 ]
@@ -115,14 +117,16 @@ def _category_drawing(series: pd.Series, column: str) -> Drawing:
 def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
                     explanation: str | None = None,
                     chart_columns: list[str] | None = None,
-                    variable_types: dict | None = None) -> bytes:
+                    variable_types: dict | None = None,
+                    dictionary: dict | None = None) -> bytes:
     """Build the PDF and return it as bytes (Streamlit can offer bytes as a download).
 
     explanation: text from the AI (Phase 3/4). Until then we leave a placeholder.
     chart_columns: which columns to draw. Default: all number + category columns, max 4.
     """
     profile = profile_dataset(df, variable_types=variable_types)
-    quality = assess_data_quality(df, variable_types)
+    ranges, allowed = dictionary_to_rules(dictionary)     # None, None = no dictionary
+    quality = assess_data_quality(df, variable_types, ranges, allowed)
     stats = describe_dataset(df, variable_types)
 
     styles = getSampleStyleSheet()
@@ -142,6 +146,12 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
         f"Number columns: {', '.join(profile['numeric_columns']) or 'none'}. "
         f"Category columns: {', '.join(profile['categorical_columns']) or 'none'}. "
         f"Variable types were {profile['types_source']}.", P))
+    if dictionary:
+        story.append(Spacer(1, 6))
+        story.append(Paragraph("Data dictionary given by the user:", P))
+        d = dictionary_as_table(dictionary).fillna("")
+        story.append(_simple_table([["Column", "Label", "Unit", "Allowed values", "Min", "Max"]]
+                                   + d.astype(str).values.tolist()))
 
     # --- 2. Data quality (Tool 2) ---
     story.append(Paragraph("2. Data quality", H2))
@@ -149,8 +159,10 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
         [col, m["count"], m["percent"]] for col, m in quality["missing_values"].items()]
     story.append(_simple_table(miss_rows))
     story.append(Spacer(1, 6))
+    story.append(Paragraph(f"Plausible ranges and allowed values came from: "
+                           f"{quality['rules_source']}.", P))
     for line in quality["summary"]:
-        story.append(Paragraph(f"&bull; {line}", P))
+        story.append(Paragraph(f"&bull; {_safe_text(line)}", P))
     story.append(Paragraph(quality["note"], P))
 
     # --- 3. Baseline characteristics (Tool 3) ---

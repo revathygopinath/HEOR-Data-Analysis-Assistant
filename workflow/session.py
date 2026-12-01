@@ -79,6 +79,31 @@ def get_variable_types() -> dict | None:
     return types
 
 
+# ---- V2 Step 3: the optional data dictionary (the user's own rules) ----
+# Saved with the dataset name, like the variable types: another file has
+# other columns, so an old dictionary does not fit it.
+_DICT_KEY = "data_dictionary"
+
+
+def save_dictionary(dictionary: dict | None) -> None:
+    """Save the checked dictionary. None = remove it (back to no dictionary)."""
+    if dictionary is None:
+        st.session_state.pop(_DICT_KEY, None)
+    else:
+        st.session_state[_DICT_KEY] = (get_dataset_name(), dictionary)
+    # New rules = different quality results, so the old AI answers no longer fit.
+    reset_chat()
+    st.session_state.pop(_EXPLAIN_KEY, None)
+
+
+def get_dictionary() -> dict | None:
+    """The dictionary for the CURRENT dataset, or None if there is none."""
+    dataset_name, dictionary = st.session_state.get(_DICT_KEY, (None, None))
+    if dataset_name != get_dataset_name():
+        return None
+    return dictionary
+
+
 def variable_types_note() -> str:
     """One line for the top of each analysis page: which types are being used."""
     if get_variable_types():

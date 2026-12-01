@@ -10,7 +10,7 @@ import streamlit as st
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
-from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
+from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
                               variable_types_note)
 
 st.title("Downloadable report")
@@ -70,7 +70,8 @@ st.subheader("Download")
 pdf_bytes = generate_report(df, get_dataset_name() or "dataset",
                             explanation=explanation_text,
                             chart_columns=chart_columns,
-                            variable_types=types)
+                            variable_types=types,
+                            dictionary=get_dictionary())
 
 st.download_button(
     "Download PDF report",

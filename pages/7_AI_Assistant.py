@@ -9,7 +9,7 @@ import streamlit as st
 from agent.agent import HEORAgent
 from llm import LLMError, get_llm_client
 from workflow.session import (get_agent, get_chat_messages, get_dataset,
-                              get_dataset_name, get_variable_types, reset_chat,
+                              get_dataset_name, get_dictionary, get_variable_types, reset_chat,
                               variable_types_note)
 
 GUIDED_QUESTIONS = [
@@ -34,7 +34,7 @@ st.caption(variable_types_note())
 
 try:
     agent = get_agent(lambda: HEORAgent(get_llm_client(), df, get_dataset_name(),
-                                        get_variable_types()))
+                                        get_variable_types(), get_dictionary()))
 except LLMError as err:                       # e.g. no API key in .env
     st.error(str(err))
     st.stop()

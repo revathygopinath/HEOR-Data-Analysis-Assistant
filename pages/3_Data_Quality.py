@@ -10,7 +10,8 @@ import streamlit as st
 
 from tools.data_quality import assess_data_quality, plural
 from ui.ai_explain import show_ai_explanation
-from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
+from validation.data_dictionary import dictionary_to_rules
+from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
                               variable_types_note)
 
 st.title("Data quality dashboard")
@@ -27,7 +28,8 @@ st.write(f"File: **{get_dataset_name()}**")
 st.caption(variable_types_note())
 
 # ---- 2. Run Tool 2 (one call, returns a plain dict) ----
-quality = assess_data_quality(df, get_variable_types())
+ranges, allowed = dictionary_to_rules(get_dictionary())   # None, None = no dictionary
+quality = assess_data_quality(df, get_variable_types(), ranges, allowed)
 missing = quality["missing_values"]
 duplicates = quality["duplicates"]
 unexpected = quality["unexpected_values"]
@@ -78,7 +80,11 @@ else:
     # A table column must have one type, so we show every value as text.
     unexpected_table["value"] = unexpected_table["value"].astype(str)
     st.dataframe(unexpected_table, hide_index=True, width="stretch")
-st.caption("Expected ranges and categories are simple demo rules, not clinical rules.")
+if quality["rules_source"] == "your data dictionary":
+    st.caption("Plausible ranges and allowed values come from your data dictionary.")
+else:
+    st.caption("Plausible ranges and allowed values are simple built-in demo rules, not "
+               "clinical rules. Add your own on the **Variable Setup** page (data dictionary).")
 
 st.subheader("4. Possible outliers (IQR rule)")
 outlier_table = pd.DataFrame(
