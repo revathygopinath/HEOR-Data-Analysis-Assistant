@@ -4,6 +4,7 @@ Shows:
   - which changes you approved (with the 'Apply' buttons on the Data Quality page)
   - a before / after table of the changed rows
   - Undo last change, and Reset to the original data
+  - the decision log (Step 7): every decision, with time and reason, to download
 
 How it works: we keep the original data AND a list of changes.
 The analysis copy = original + changes (tools/analysis_copy.py).
@@ -13,8 +14,9 @@ So the original is never changed, and Reset simply empties the list.
 import streamlit as st
 
 from tools.analysis_copy import compare_rows, describe_change
-from workflow.session import (get_changes, get_dataset, get_dataset_name, get_original_dataset,
-                              reset_changes, undo_last_change)
+from tools.decision_log import log_as_table, log_to_excel
+from workflow.session import (get_changes, get_dataset, get_dataset_name, get_decision_log,
+                              get_original_dataset, reset_changes, undo_last_change)
 
 st.title("Data quality changes")
 
@@ -54,3 +56,17 @@ else:
     st.caption("Only the cells that are different in the analysis copy.")
     st.dataframe(compare_rows(original, copy, changes).astype(str),
                  hide_index=True, width="stretch")
+
+# ---- Step 7: the decision log ----
+st.subheader("3. Decision log")
+st.caption("Every decision you made, in order, with the time and your reason. "
+           "Undo and Reset add a new line; old lines are never deleted.")
+log = get_decision_log()
+if not log:
+    st.info("No decisions yet. Use 'Apply' or 'Record' on the Data Quality page.")
+else:
+    st.dataframe(log_as_table(log), width="stretch")
+    st.download_button("Download decision log (Excel)", data=log_to_excel(log),
+                       file_name="decision_log.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       key="download_log")

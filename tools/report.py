@@ -27,6 +27,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import describe_dataset
 from tools.analysis_copy import describe_change
+from tools.decision_log import log_as_table
 from tools.profiling import profile_dataset
 from validation.data_dictionary import dictionary_as_table, dictionary_to_rules
 
@@ -41,11 +42,20 @@ METHODS = [
 LIMITATIONS = [
     "This is an exploratory, preliminary analysis. It is not a validated or final result.",
     "The uploaded file was never changed. Unless the analyst approved a change (listed in "
-    "section 1), duplicates and unexpected values are still included in the statistics "
-    "and are listed for human review.",
+    "section 1 and in the decision log in section 2), duplicates and unexpected values are "
+    "still included in the statistics and are listed for human review.",
     "Unexpected values are only checked for columns that have a plausible range or a list "
     "of allowed values in the user's data dictionary. Without a dictionary, only the IQR "
     "outlier rule is used.",
+    # V2 Step 8: what the data-quality checks can NOT find yet
+    "No cross-column rules are checked. For example, a diagnosis date before the birth "
+    "date, or a male patient recorded as pregnant, is not found.",
+    "Dates are not checked against a range. For example, a visit date in the future is "
+    "not flagged.",
+    "Wrong units are not found directly. For example, a weight entered in pounds instead "
+    "of kg is only flagged if it falls outside the plausible range in the data dictionary.",
+    "The analysis copy and the decision log are kept only while the app is open in the "
+    "browser. Download the decision log (Excel) and this report to keep them.",
     "No statistical tests, predictions, economic outcomes or treatment advice are given.",
     "Intended for synthetic or de-identified data only.",
 ]
@@ -122,11 +132,13 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
                     chart_columns: list[str] | None = None,
                     variable_types: dict | None = None,
                     dictionary: dict | None = None,
-                    changes: list | None = None) -> bytes:
+                    changes: list | None = None,
+                    decisions: list | None = None) -> bytes:
     """Build the PDF and return it as bytes (Streamlit can offer bytes as a download).
 
     explanation: text from the AI (Phase 3/4). Until then we leave a placeholder.
     chart_columns: which columns to draw. Default: all number + category columns, max 4.
+    decisions: the decision log (V2 Step 7). Printed at the end of section 2.
     """
     profile = profile_dataset(df, variable_types=variable_types)
     ranges, allowed = dictionary_to_rules(dictionary)     # None, None = no dictionary
@@ -181,6 +193,23 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     for line in quality["summary"]:
         story.append(Paragraph(f"&bull; {_safe_text(line)}", P))
     story.append(Paragraph(quality["note"], P))
+
+    # V2 Step 7: the decision log, so a reader can see what was decided and why
+    story.append(Spacer(1, 6))
+    story.append(Paragraph("<b>Decision log</b> (data-quality decisions made by the analyst, "
+                           "in order):", P))
+    if decisions:
+        cell = styles["BodyText"].clone("cell", fontSize=7, leading=8)   # small text that wraps
+        log = log_as_table(decisions)
+        rows = [["No.", "Time", "Decision", "Issue", "Action", "Rows", "Reason"]]
+        for number, entry in log.iterrows():
+            rows.append([number] + [Paragraph(_safe_text(str(entry[c])), cell) for c in
+                                    ("time", "decision", "issue", "action", "rows", "reason")])
+        table = _simple_table(rows, col_widths=[20, 52, 42, 100, 100, 32, 105])  # fits the page
+        table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))     # text starts at the top
+        story.append(table)
+    else:
+        story.append(Paragraph("No decisions were recorded.", P))
 
     # --- 3. Baseline characteristics (Tool 3) ---
     story.append(Paragraph("3. Baseline characteristics", H2))

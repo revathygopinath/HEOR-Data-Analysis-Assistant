@@ -44,6 +44,7 @@ class ToolOutputs:
     report_pdf: bytes | None = None
     dataset_name: str = "dataset"                # shown on the PDF (set by the agent)
     data_changes: list = field(default_factory=list)   # approved changes (listed on the PDF)
+    decisions: list = field(default_factory=list)      # the decision log (printed on the PDF)
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +160,7 @@ def _run_chart(df, inputs, outputs, types, dictionary):
 def _run_report(df, inputs, outputs, types, dictionary):
     outputs.report_pdf = generate_report(df, dataset_name=outputs.dataset_name,
                                          changes=outputs.data_changes,
+                                         decisions=outputs.decisions,
                                          explanation=inputs.explanation,
                                          variable_types=types, dictionary=dictionary)
     return {"report_created": True,

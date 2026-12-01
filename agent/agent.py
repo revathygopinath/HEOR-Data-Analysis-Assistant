@@ -80,6 +80,7 @@ class HEORAgent:
         self.variable_types = variable_types   # confirmed by the user (None = Python guesses)
         self.dictionary = dictionary           # the user's data dictionary (None = none)
         self.changes = changes or []           # approved changes: df is then the analysis copy
+        self.decisions: list = []              # Step 7: the decision log (the page keeps it up to date)
         self.history: list[dict] = []  # earlier questions and answers (the "memory")
         self.all_tool_results: list[dict] = []   # every tool result this session (for the number check)
         # V2: tell the AI each column's VARIABLE TYPE (e.g. "sex: binary"),
@@ -109,7 +110,8 @@ class HEORAgent:
 
     def ask(self, question: str) -> AgentAnswer:
         outputs = ToolOutputs(dataset_name=self.dataset_name,   # charts / PDF for this question
-                              data_changes=self.changes)
+                              data_changes=self.changes,
+                              decisions=self.decisions)
         tool_log = []
         messages = ([{"role": "system", "content": self.system_prompt}]
                     + self.history

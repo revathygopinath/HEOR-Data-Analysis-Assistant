@@ -12,7 +12,8 @@ decision in one file.
 import pandas as pd
 import streamlit as st
 
-from tools.analysis_copy import apply_changes
+from tools.analysis_copy import apply_changes, describe_change
+from tools.decision_log import make_entry
 
 _DATA_KEY = "dataset"
 _NAME_KEY = "dataset_name"
@@ -138,17 +139,44 @@ def _save_changes(changes: list) -> None:
     st.session_state.pop(_EXPLAIN_KEY, None)
 
 
-def add_change(change: dict) -> None:
+def add_change(change: dict, reason: str = "") -> None:
     _save_changes(get_changes() + [change])
+    # Step 7: write it in the decision log too
+    add_decision(make_entry("Applied", change["issue"], describe_change(change),
+                            change["rows"], reason))
 
 
 def undo_last_change() -> None:
-    _save_changes(get_changes()[:-1])
+    changes = get_changes()
+    if not changes:
+        return
+    _save_changes(changes[:-1])
+    last = changes[-1]
+    add_decision(make_entry("Undone", last["issue"], "Took back: " + describe_change(last),
+                            last["rows"]))
 
 
 def reset_changes() -> None:
     """Back to the original data."""
+    n = len(get_changes())
     _save_changes([])
+    add_decision(make_entry("Reset", action=f"Removed all {n} change(s). "
+                            "Back to the original data."))
+
+
+# ---- V2 Step 7: the decision log (see tools/decision_log.py) ----
+# Saved with the dataset name, like the changes. The log only grows:
+# undo and reset ADD an entry, they never delete old ones.
+_LOG_KEY = "decision_log"
+
+
+def get_decision_log() -> list:
+    dataset_name, entries = st.session_state.get(_LOG_KEY, (None, []))
+    return entries if dataset_name == get_dataset_name() else []
+
+
+def add_decision(entry: dict) -> None:
+    st.session_state[_LOG_KEY] = (get_dataset_name(), get_decision_log() + [entry])
 
 
 def data_version_note() -> str:

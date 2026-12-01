@@ -10,7 +10,7 @@ import streamlit as st
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
-from workflow.session import (get_changes, get_dataset, get_dataset_name, get_dictionary, get_variable_types,
+from workflow.session import (get_changes, get_decision_log, get_dataset, get_dataset_name, get_dictionary, get_variable_types,
                               variable_types_note, data_version_note)
 
 st.title("Downloadable report")
@@ -30,7 +30,7 @@ st.markdown(
     """
 The PDF report has these parts:
 1. Dataset overview
-2. Data quality
+2. Data quality (with the decision log)
 3. Baseline characteristics
 4. Charts
 5. AI explanation (optional: click "Explain with AI" below first)
@@ -73,7 +73,8 @@ pdf_bytes = generate_report(df, get_dataset_name() or "dataset",
                             chart_columns=chart_columns,
                             variable_types=types,
                             dictionary=get_dictionary(),
-                            changes=get_changes())
+                            changes=get_changes(),
+                            decisions=get_decision_log())
 
 st.download_button(
     "Download PDF report",

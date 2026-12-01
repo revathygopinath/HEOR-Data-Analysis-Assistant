@@ -9,7 +9,7 @@ import streamlit as st
 from agent.agent import HEORAgent
 from llm import LLMError, get_llm_client
 from tools.profiling import profile_dataset
-from workflow.session import (get_agent, get_changes, get_chat_messages, get_dataset,
+from workflow.session import (get_agent, get_changes, get_decision_log, get_chat_messages, get_dataset,
                               get_dataset_name, get_dictionary, get_variable_types, reset_chat,
                               variable_types_note, data_version_note)
 
@@ -54,6 +54,9 @@ try:
 except LLMError as err:                       # e.g. no API key in .env
     st.error(str(err))
     st.stop()
+# Step 7: give the agent the LATEST decision log, so a PDF made from the chat includes it.
+# ("Kept as is" decisions do not restart the chat, so we refresh it on every run.)
+agent.decisions = get_decision_log()
 
 messages = get_chat_messages()
 
