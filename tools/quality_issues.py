@@ -259,6 +259,32 @@ def _mixed_format_issue(df, col, info) -> dict:
     }
 
 
+# Part A feedback, Step 3: cross-column rules ---------------------------------
+
+def _rule_issue(df, result) -> dict:
+    rows = result["rows"]
+    many = len(rows) > 1
+    examples = "; ".join(", ".join(f"{k} {v}" for k, v in e.items()) for e in result["examples"])
+    not_checked = (f" {result['n_not_checked']} row(s) could not be checked because a value "
+                   "is empty." if result["n_not_checked"] else "")
+    return {
+        "kind": "rule broken", "column": result["column"], "row_numbers": rows,
+        "title": f"Rule '{result['rule']}': {plural(len(rows), 'row')} "
+                 f"{'break' if many else 'breaks'} it",
+        "why": (f"Your rule says: {result['description']}. "
+                f"{plural(len(rows), 'row')} of the {result['n_rows_checked']} checked "
+                f"{'do' if many else 'does'} not follow it. Examples: {examples}"
+                f"{' ...' if len(rows) > len(result['examples']) else ''}. "
+                "At least one of the values in each row is probably wrong (a typing error, "
+                "or two columns swapped)." + not_checked),
+        "impact": [{"statistic": "rows", "with": int(len(df)),
+                    "without": int(len(df)) - len(rows)},
+                   {"statistic": "rows breaking this rule", "with": len(rows), "without": 0}],
+        "actions": [ACTIONS[a] for a in ("check_source", "set_missing",
+                                         "exclude_rows" if many else "exclude_row", "keep")],
+    }
+
+
 def _missing_issue(df, col, info, types) -> dict:
     n_used = int(df[col].notna().sum())
     return {
@@ -278,15 +304,17 @@ def _missing_issue(df, col, info, types) -> dict:
 # ---------------------------------------------------------------------------
 
 def explain_quality_issues(df: pd.DataFrame, variable_types: dict | None = None,
-                           ranges: dict | None = None, allowed: dict | None = None) -> list[dict]:
+                           ranges: dict | None = None, allowed: dict | None = None,
+                           rules: list | None = None) -> list[dict]:
     """Every data-quality issue with why / impact / actions.
 
     Order: unexpected values first (most likely errors), then different
-    spellings of the same value, date problems, duplicates, outliers, and
+    spellings of the same value, date problems, broken cross-column rules,
+    duplicates, outliers, and
     missing values. Each issue gets a number ("id") 1, 2, 3 ...
     """
     types = resolve_types(df, variable_types)
-    quality = assess_data_quality(df, variable_types, ranges, allowed)
+    quality = assess_data_quality(df, variable_types, ranges, allowed, rules)
     issues = []
 
     # Cells already covered by a 'spelling variants' card. We do not show them
@@ -304,6 +332,9 @@ def explain_quality_issues(df: pd.DataFrame, variable_types: dict | None = None,
                 issues.append(_date_issue(df, col, key, info[key]))
         if info["mixed_formats"]:
             issues.append(_mixed_format_issue(df, col, info))
+    for result in quality["consistency"]:
+        if result["n_broken"]:
+            issues.append(_rule_issue(df, result))
     if quality["duplicates"]["count"] > 0:
         issues.append(_duplicate_issue(df, quality["duplicates"], types))
     for col, info in quality["outliers"].items():

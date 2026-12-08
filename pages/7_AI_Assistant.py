@@ -10,7 +10,8 @@ from agent.agent import HEORAgent
 from llm import LLMError, get_llm_client
 from tools.profiling import profile_dataset
 from workflow.session import (get_agent, get_changes, get_decision_log, get_chat_messages, get_dataset,
-                              get_dataset_name, get_dictionary, get_variable_types, reset_chat,
+                              get_dataset_name, get_dictionary, get_rules, get_variable_types,
+                              reset_chat,
                               variable_types_note, data_version_note)
 
 
@@ -50,7 +51,7 @@ st.caption(data_version_note())
 try:
     agent = get_agent(lambda: HEORAgent(get_llm_client(), df, get_dataset_name(),
                                         get_variable_types(), get_dictionary(),
-                                        get_changes()))
+                                        get_changes(), get_rules()))
 except LLMError as err:                       # e.g. no API key in .env
     st.error(str(err))
     st.stop()

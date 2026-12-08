@@ -121,6 +121,29 @@ def get_dictionary() -> dict | None:
     return dictionary
 
 
+# ---- Part A feedback Step 3: the user's cross-column rules (optional) ----
+# Saved with the dataset name, like the dictionary: other data = other columns.
+_RULES_KEY = "consistency_rules"
+
+
+def save_rules(rules: list | None) -> None:
+    """Save the checked rules. None = remove them."""
+    if rules is None:
+        st.session_state.pop(_RULES_KEY, None)
+    else:
+        st.session_state[_RULES_KEY] = (get_dataset_name(), rules)
+    reset_chat()                                   # new rules = new quality results
+    st.session_state.pop(_EXPLAIN_KEY, None)
+
+
+def get_rules() -> list | None:
+    """The rules for the CURRENT dataset, or None if there are none."""
+    dataset_name, rules = st.session_state.get(_RULES_KEY, (None, None))
+    if dataset_name != get_dataset_name():
+        return None
+    return rules
+
+
 # ---- V2 Step 6: the approved changes that make the analysis copy ----
 # We keep only the LIST of changes (see tools/analysis_copy.py), saved with the
 # dataset name. A new file or another Excel sheet starts with no changes.

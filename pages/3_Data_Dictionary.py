@@ -13,12 +13,15 @@ validation/data_dictionary.py (no Streamlit there, so it is easy to test).
 The patient data is never changed here.
 """
 
+import pandas as pd
 import streamlit as st
 
+from validation.consistency_rules import (RULE_COLUMNS, RulesError, check_rules, example_rules,
+                                          read_rules_file, rules_as_table)
 from validation.data_dictionary import (DictionaryError, check_dictionary, dictionary_as_table,
                                         make_template, read_dictionary_file)
-from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
-                              save_dictionary)
+from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_rules,
+                              get_variable_types, save_dictionary, save_rules)
 
 st.title("Data dictionary (optional)")
 
@@ -114,3 +117,79 @@ if get_dictionary():
     st.caption("Status: a data dictionary is saved for this dataset.")
 else:
     st.caption("Status: no data dictionary. This is fine: it is optional.")
+
+
+# ---------------------------------------------------------------------------
+# Part A feedback, Step 3: cross-column rules (optional)
+# ---------------------------------------------------------------------------
+st.divider()
+st.subheader("3. Cross-column rules (optional)")
+st.write(
+    "The dictionary above checks **one column at a time**. Some mistakes only show when "
+    "you compare **two columns**, for example a discharge date **before** the admission date. "
+    "Write those rules here. The app never invents rules: they come from you or the protocol."
+)
+with st.expander("How do I write a rule? (examples)"):
+    st.markdown(
+        """
+| rule | column | check | compare_to | if_column | if_value |
+|---|---|---|---|---|---|
+| Discharge on or after admission | discharge_date | >= | admission_date | | |
+| Age at diagnosis not above age | age_at_diagnosis | <= | age | | |
+| Male patients cannot be pregnant | pregnant | != | Yes | sex | Male |
+
+- **check**: one of `>=` `>` `<=` `<` `==` `!=`
+- **compare_to**: another **column name**, or a **fixed value** (like `Yes`, `0` or `2015-01-01`)
+- **if_column / if_value** (optional): only check rows where this column has this value
+- `>=` `>` `<=` `<` need numbers or dates on both sides. For text, use `==` or `!=`.
+"""
+    )
+
+saved_rules = get_rules()
+st.download_button(
+    "Download example rules (CSV)",
+    data=example_rules().to_csv(index=False).encode("utf-8"),
+    file_name="cross_column_rules_example.csv",
+    mime="text/csv",
+    help="Three typical rules. Change the column names to the ones in your data.",
+)
+uploaded_rules = st.file_uploader("Upload your rules (.csv or .xlsx)", type=["csv", "xlsx"],
+                                  key="rules_upload")
+
+rules_start, rules_source = None, None
+if uploaded_rules is not None:
+    try:
+        rules_start = read_rules_file(uploaded_rules.name, uploaded_rules.getvalue())
+        rules_source = f"uploaded:{uploaded_rules.name}"
+        st.success(f"Read **{uploaded_rules.name}**. Check the rules below, then press Save.")
+    except RulesError as err:
+        st.error(str(err))
+if rules_start is None and saved_rules:
+    rules_start, rules_source = rules_as_table(saved_rules), "saved"
+if rules_start is None:
+    rules_start, rules_source = pd.DataFrame(columns=RULE_COLUMNS), "empty"
+
+edited_rules = st.data_editor(rules_start.astype(object), num_rows="dynamic", hide_index=True,
+                              width="stretch", key=f"rules_editor_{rules_source}")
+
+left2, right2 = st.columns(2)
+if left2.button("Save rules", type="primary"):
+    rules, rule_problems = check_rules(edited_rules, df, get_variable_types())
+    for level, message in rule_problems:
+        (st.error if level == "error" else st.warning)(message)
+    if any(level == "error" for level, _ in rule_problems):
+        st.error("Not saved. Please fix the rules marked in red, then save again.")
+    elif not rules:
+        st.warning("There are no rules to save. Add at least one row.")
+    else:
+        save_rules(rules)
+        st.success(f"Saved {len(rules)} rule(s). The Data Quality page now checks them.")
+
+if saved_rules and right2.button("Remove rules"):
+    save_rules(None)
+    st.info("Removed. The Data Quality page no longer checks cross-column rules.")
+
+if get_rules():
+    st.caption(f"Status: {len(get_rules())} cross-column rule(s) saved for this dataset.")
+else:
+    st.caption("Status: no cross-column rules. This is fine: they are optional.")

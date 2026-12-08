@@ -7,6 +7,7 @@ A human decides what to do with each flag.
 
 import pandas as pd
 
+from tools.consistency import check_consistency
 from tools.date_checks import check_dates, date_problem_summary
 from tools.standardisation import find_value_variants
 from tools.variable_types import NUMBER_TYPES, columns_of_type, resolve_types
@@ -123,8 +124,9 @@ def check_outliers(df: pd.DataFrame, variable_types: dict | None = None) -> dict
 
 
 def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
-                        ranges: dict | None = None, allowed: dict | None = None) -> dict:
-    """Run all six checks and add a short plain-English summary.
+                        ranges: dict | None = None, allowed: dict | None = None,
+                        rules: list | None = None) -> dict:
+    """Run all seven checks and add a short plain-English summary.
 
     ranges / allowed: rules from the user's data dictionary (see
     validation/data_dictionary.py). None = no rules: this check is skipped.
@@ -138,6 +140,8 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
     variants = find_value_variants(df, variable_types, allowed)
     # Part A feedback, Step 2: unreadable, future, too old, or mixed-format dates
     dates = check_dates(df, variable_types)
+    # Part A feedback, Step 3: the user's cross-column rules (None = no rules given)
+    consistency = check_consistency(df, rules, variable_types)
 
     summary = []
     for col, info in missing.items():
@@ -155,6 +159,11 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
         summary.append(f"{g['column']}: {spellings} may be the same value, written in "
                        f"different ways (suggested: '{g['standard']}').")
     summary.extend(date_problem_summary(dates))
+    for r in consistency:
+        if r["n_broken"]:
+            summary.append(f"Rule '{r['rule']}': {plural(r['n_broken'], 'row')} "
+                           f"{'breaks' if r['n_broken'] == 1 else 'break'} it "
+                           f"({r['description']}).")
     if not summary:
         summary.append("No data-quality problems found.")
 
@@ -169,6 +178,8 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
         "outliers": outliers,
         "value_variants": variants,
         "date_checks": dates,
+        "consistency": consistency,
+        "rules_checked": bool(rules),
         "summary": summary,
         "note": "Problems are flagged for human review. No records were changed or removed. "
                 "Row numbers count the first patient row as row 1."

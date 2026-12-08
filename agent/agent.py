@@ -73,12 +73,13 @@ class AgentAnswer:
 class HEORAgent:
     def __init__(self, llm: LLMClient, df: pd.DataFrame, dataset_name: str = "dataset",
                  variable_types: dict | None = None, dictionary: dict | None = None,
-                 changes: list | None = None):
+                 changes: list | None = None, rules: list | None = None):
         self.llm = llm                 # any provider that fits the LLMClient "socket"
         self.df = df
         self.dataset_name = dataset_name   # printed on the PDF report
         self.variable_types = variable_types   # confirmed by the user (None = Python guesses)
         self.dictionary = dictionary           # the user's data dictionary (None = none)
+        self.rules = rules                     # the user's cross-column rules (None = none)
         self.changes = changes or []           # approved changes: df is then the analysis copy
         self.decisions: list = []              # Step 7: the decision log (the page keeps it up to date)
         self.history: list[dict] = []  # earlier questions and answers (the "memory")
@@ -142,7 +143,7 @@ class HEORAgent:
                         result = problem          # do NOT make the PDF; let the AI fix its text
                     else:
                         result = run_tool(call.name, call.arguments, self.df, outputs,
-                                          self.variable_types, self.dictionary)
+                                          self.variable_types, self.dictionary, self.rules)
                     tool_log.append((call.name, call.arguments, result))
                     messages.append({
                         "role": "tool",

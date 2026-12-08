@@ -38,7 +38,8 @@ def test_saved_dictionary_is_shown_and_can_be_removed():
     at.session_state["data_dictionary"] = ("demo.csv", {
         "age": {"label": "Age", "unit": "years", "allowed": None, "min": 0.0, "max": 120.0}})
     at.run()
-    assert "saved" in at.caption[-1].value
+    # Part A feedback Step 3: the rules section is now below, so look at every caption
+    assert any("a data dictionary is saved" in c.value for c in at.caption)
     at.button[1].click().run()                       # "Remove data dictionary"
     assert "data_dictionary" not in at.session_state
 

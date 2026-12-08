@@ -10,7 +10,7 @@ import streamlit as st
 from agent.explainer import Explanation, explain
 import llm                      # we call llm.get_llm_client() so tests can swap in a fake AI
 from llm import LLMError
-from workflow.session import (get_dataset, get_dictionary, get_explanation,
+from workflow.session import (get_dataset, get_dictionary, get_explanation, get_rules,
                               get_variable_types, save_explanation)
 
 LABEL = ("AI explanation (exploratory). Written by an AI from the Python results above. "
@@ -25,7 +25,8 @@ def show_ai_explanation(topic: str) -> Explanation | None:
         with st.spinner("Asking the AI to explain the results..."):
             try:
                 save_explanation(topic, explain(llm.get_llm_client(), get_dataset(), topic,
-                                                  get_variable_types(), get_dictionary()))
+                                                  get_variable_types(), get_dictionary(),
+                                                  get_rules()))
             except LLMError as err:            # no key, no internet, free limit reached ...
                 st.error(str(err))
 

@@ -13,7 +13,8 @@ from tools.quality_issues import explain_quality_issues
 from ui.ai_explain import show_ai_explanation
 from ui.issue_cards import show_issue_card
 from validation.data_dictionary import dictionary_to_rules
-from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_variable_types,
+from workflow.session import (get_dataset, get_dataset_name, get_dictionary, get_rules,
+                              get_variable_types,
                               variable_types_note, data_version_note)
 
 st.title("Data quality dashboard")
@@ -33,7 +34,8 @@ st.caption(data_version_note())
 
 # ---- 2. Run Tool 2 (one call, returns a plain dict) ----
 ranges, allowed = dictionary_to_rules(get_dictionary())   # None, None = no dictionary
-quality = assess_data_quality(df, get_variable_types(), ranges, allowed)
+rules = get_rules()                                        # None = no cross-column rules
+quality = assess_data_quality(df, get_variable_types(), ranges, allowed, rules)
 missing = quality["missing_values"]
 duplicates = quality["duplicates"]
 unexpected = quality["unexpected_values"]
@@ -149,11 +151,25 @@ else:
                "Dates like 05/03/2021 are read as day/month/year (India/UK style). "
                "Nothing is changed: each problem has its own card below.")
 
-# ---- 7. V2 Step 5: every issue explained, one card each ----
-st.subheader("7. Each issue explained")
+# ---- Part A feedback, Step 3: cross-column rules ----
+st.subheader("7. Cross-column rules")
+if not quality["rules_checked"]:
+    st.info("Not checked. Add your own rules (for example, discharge date on or after "
+            "admission date) at the bottom of the **Data Dictionary** page.")
+else:
+    rule_table = pd.DataFrame([
+        {"rule": r["rule"], "check": r["description"], "rows checked": r["n_rows_checked"],
+         "not checked (empty)": r["n_not_checked"], "rows breaking it": r["n_broken"]}
+        for r in quality["consistency"]])
+    st.dataframe(rule_table, hide_index=True, width="stretch")
+    st.caption("Rules come from you, not from the app. A row with an empty value in a rule "
+               "cannot be checked, so it is counted as 'not checked'.")
+
+# ---- 8. V2 Step 5: every issue explained, one card each ----
+st.subheader("8. Each issue explained")
 st.write("For each issue: why it matters, how it changes the results (Python calculates "
          "them with and without the problem rows), and what could be done.")
-issues = explain_quality_issues(df, get_variable_types(), ranges, allowed)
+issues = explain_quality_issues(df, get_variable_types(), ranges, allowed, rules)
 if not issues:
     st.success("No issues to explain.")
 for issue in issues:

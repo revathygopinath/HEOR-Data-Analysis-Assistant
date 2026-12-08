@@ -54,8 +54,9 @@ LIMITATIONS = [
     "of allowed values in the user's data dictionary. Without a dictionary, only the IQR "
     "outlier rule is used.",
     # V2 Step 8: what the data-quality checks can NOT find yet
-    "No cross-column rules are checked. For example, a diagnosis date before the birth "
-    "date, or a male patient recorded as pregnant, is not found.",
+    "Cross-column rules (for example, discharge date on or after admission date) are only "
+    "checked when the user gives them. The app does not invent rules. Rows with an empty "
+    "value in a rule are not checked.",
     "Dates are only checked against fixed limits (not in the future, not before 1900). "
     "A study-specific window (for example, only 2015 to 2023) is not checked yet.",
     "Dates written like 05/03/2021 are read as day/month/year. A file written in US style "
@@ -140,6 +141,7 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
                     chart_columns: list[str] | None = None,
                     variable_types: dict | None = None,
                     dictionary: dict | None = None,
+                    rules: list | None = None,
                     changes: list | None = None,
                     decisions: list | None = None) -> bytes:
     """Build the PDF and return it as bytes (Streamlit can offer bytes as a download).
@@ -150,7 +152,7 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     """
     profile = profile_dataset(df, variable_types=variable_types)
     ranges, allowed = dictionary_to_rules(dictionary)     # None, None = no dictionary
-    quality = assess_data_quality(df, variable_types, ranges, allowed)
+    quality = assess_data_quality(df, variable_types, ranges, allowed, rules)
     stats = describe_dataset(df, variable_types)
 
     styles = getSampleStyleSheet()
@@ -198,6 +200,14 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     story.append(Spacer(1, 6))
     story.append(Paragraph(f"Plausible ranges and allowed values came from: "
                            f"{quality['rules_source']}.", P))
+    # Part A feedback Step 3: the user's cross-column rules and their results
+    if quality["consistency"]:
+        story.append(Paragraph("Cross-column rules given by the user:", P))
+        story.append(_simple_table(
+            [["Rule", "Check", "Rows checked", "Not checked (empty)", "Rows breaking it"]]
+            + [[r["rule"], r["description"], r["n_rows_checked"], r["n_not_checked"],
+                r["n_broken"]] for r in quality["consistency"]]))
+        story.append(Spacer(1, 6))
     for line in quality["summary"]:
         story.append(Paragraph(f"&bull; {_safe_text(line)}", P))
     story.append(Paragraph(quality["note"], P))

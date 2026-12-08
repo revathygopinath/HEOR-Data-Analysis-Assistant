@@ -1,0 +1,4 @@
+rule,column,check,compare_to,if_column,if_value
+Discharge on or after admission,discharge_date,>=,admission_date,,
+Diagnosis age not above current age,age_at_ckd_diagnosis,<=,age,,
+Male patients cannot be pregnant,pregnant,!=,Yes,sex,Male

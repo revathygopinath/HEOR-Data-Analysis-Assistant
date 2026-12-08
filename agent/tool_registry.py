@@ -82,7 +82,7 @@ class ReportInputs(BaseModel):
 # V2: every wrapper also gets
 #   "types":      the user's confirmed variable types (None = Python's guesses)
 #   "dictionary": the user's data dictionary         (None = no dictionary)
-def _run_profile(df, inputs, outputs, types, dictionary):
+def _run_profile(df, inputs, outputs, types, dictionary, rules=None):
     p = profile_dataset(df, sample_rows=3, variable_types=types)
     result = {k: p[k] for k in ("n_rows", "n_columns", "variable_types", "types_source",
                                 "numeric_columns", "categorical_columns", "date_columns",
@@ -98,9 +98,9 @@ def _run_profile(df, inputs, outputs, types, dictionary):
     return result
 
 
-def _run_quality(df, inputs, outputs, types, dictionary):
+def _run_quality(df, inputs, outputs, types, dictionary, rules=None):
     ranges, allowed = dictionary_to_rules(dictionary)
-    q = assess_data_quality(df, types, ranges, allowed)
+    q = assess_data_quality(df, types, ranges, allowed, rules)
     return {
         # only columns that HAVE missing values, to keep it short
         "missing_values": {c: m for c, m in q["missing_values"].items() if m["count"] > 0},
@@ -126,14 +126,19 @@ def _run_quality(df, inputs, outputs, types, dictionary):
                             "n_before_1900": len(d["too_old"]["rows"]),
                             "formats": d["formats"]}
                         for c, d in q["date_checks"].items()},
+        # Part A feedback Step 3: the user's cross-column rules
+        "cross_column_rules_checked": q["rules_checked"],
+        "cross_column_rules": [{k: r[k] for k in ("rule", "description", "n_rows_checked",
+                                                  "n_not_checked", "n_broken")}
+                               for r in q["consistency"][:MAX_LIST]],
         "summary": q["summary"],
         "note": q["note"],
     }
 
 
-def _run_issues(df, inputs, outputs, types, dictionary):
+def _run_issues(df, inputs, outputs, types, dictionary, rules=None):
     ranges, allowed = dictionary_to_rules(dictionary)
-    issues = explain_quality_issues(df, types, ranges, allowed)
+    issues = explain_quality_issues(df, types, ranges, allowed, rules)
     for issue in issues:                                  # keep the message short
         issue["row_numbers"] = issue["row_numbers"][:MAX_LIST]
         issue.pop("changes", None)                        # page buttons only, not for the AI
@@ -146,7 +151,7 @@ def _run_issues(df, inputs, outputs, types, dictionary):
     }
 
 
-def _run_describe(df, inputs, outputs, types, dictionary):
+def _run_describe(df, inputs, outputs, types, dictionary, rules=None):
     cols = inputs.columns or list(df.columns)
     unknown = [c for c in cols if c not in df.columns]
     if unknown:
@@ -161,7 +166,7 @@ def _run_describe(df, inputs, outputs, types, dictionary):
     }
 
 
-def _run_chart(df, inputs, outputs, types, dictionary):
+def _run_chart(df, inputs, outputs, types, dictionary, rules=None):
     fig = make_chart(df, inputs.chart_type, inputs.column, inputs.group_by,
                      variable_types=types)
     outputs.charts.append(fig)
@@ -170,12 +175,13 @@ def _run_chart(df, inputs, outputs, types, dictionary):
                     "not describe its shape. Use describe_dataset for numbers."}
 
 
-def _run_report(df, inputs, outputs, types, dictionary):
+def _run_report(df, inputs, outputs, types, dictionary, rules=None):
     outputs.report_pdf = generate_report(df, dataset_name=outputs.dataset_name,
                                          changes=outputs.data_changes,
                                          decisions=outputs.decisions,
                                          explanation=inputs.explanation,
-                                         variable_types=types, dictionary=dictionary)
+                                         variable_types=types, dictionary=dictionary,
+                                         rules=rules)
     return {"report_created": True,
             "note": "The PDF is ready for the user to download from the page."}
 
@@ -194,7 +200,8 @@ TOOLS = {
         "values (outside plausible ranges or not in allowed categories; only checked when "
         "the user gave a data dictionary), possible outliers (IQR rule) and the same "
         "value written in different ways (e.g. M / Male / male), and date problems "
-        "(cannot be read, in the future, before 1900, mixed formats). Only reports "
+        "(cannot be read, in the future, before 1900, mixed formats), and rows that break "
+        "the user's cross-column rules (e.g. discharge before admission). Only reports "
         "problems; never changes data.",
         NoInputs, _run_quality),
     "explain_quality_issues": (
@@ -234,12 +241,13 @@ def get_tool_schemas() -> list[dict]:
 
 def run_tool(name: str, arguments: dict | None, df: pd.DataFrame,
              outputs: ToolOutputs, variable_types: dict | None = None,
-             dictionary: dict | None = None) -> dict:
+             dictionary: dict | None = None, rules: list | None = None) -> dict:
     """Run one tool the AI asked for. NEVER crashes: problems come back as {"error": ...}
     so the AI can read the problem, and fix its request or explain it to the user.
 
     variable_types: the types the user confirmed (None = use Python's guesses).
     dictionary: the user's data dictionary (None = no dictionary).
+    rules: the user's cross-column rules (None = no rules).
     The AI does NOT choose these. They come from the Variable Setup page."""
     if name not in TOOLS:
         return {"error": f"There is no tool called '{name}'. Tools: {list(TOOLS)}"}
@@ -253,7 +261,7 @@ def run_tool(name: str, arguments: dict | None, df: pd.DataFrame,
         return {"error": f"Invalid inputs for {name}: {err.errors(include_url=False)}"}
 
     try:
-        return function(df, inputs, outputs, variable_types, dictionary)
+        return function(df, inputs, outputs, variable_types, dictionary, rules)
     except (ChartError, ValueError, KeyError) as err:        # expected, "user-level" problems
         return {"error": str(err)}
     except Exception as err:                                 # anything unexpected
