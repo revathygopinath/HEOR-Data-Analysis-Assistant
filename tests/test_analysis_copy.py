@@ -95,7 +95,8 @@ def test_issue_cards_carry_the_matching_changes():
     age = next(i for i in issues if i["title"] == "age: unexpected value 150 (row 3)")
     kinds = {c["action"] for c in age["changes"].values()}
     assert kinds == {"set_missing", "exclude_rows"}
-    sex = next(i for i in issues if i["title"] == "sex: unexpected value Female (row 4)")
+    # Part A feedback Step 1: "Female" next to "F" is now a spelling-variants card
+    sex = next(i for i in issues if i["title"] == "sex: 'Female' may mean 'F' (1 row)")
     assert REPLACE["new_value"] in [c["new_value"] for c in sex["changes"].values()]
 
 

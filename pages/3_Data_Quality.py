@@ -38,17 +38,23 @@ missing = quality["missing_values"]
 duplicates = quality["duplicates"]
 unexpected = quality["unexpected_values"]
 outliers = quality["outliers"]
+variants = quality["value_variants"]
+date_checks = quality["date_checks"]
+n_date_problems = sum(len(info[k]["rows"]) for info in date_checks.values()
+                      for k in ("unreadable", "future", "too_old"))
 
 # ---- 3. Four headline numbers at the top ----
 cols_with_missing = [c for c, m in missing.items() if m["count"] > 0]
 n_outliers = sum(info["count"] for info in outliers.values())
 
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3, c4, c5, c6 = st.columns(6)
 c1.metric("Columns with missing values", len(cols_with_missing))
 c2.metric("Duplicate rows", duplicates["count"])
 c3.metric("Unexpected values",
           len(unexpected) if quality["unexpected_checked"] else "not checked")
 c4.metric("Possible outliers", n_outliers)
+c5.metric("Values spelt differently", len(variants))
+c6.metric("Date problems", n_date_problems if date_checks else "no date columns")
 
 # ---- 4. Short summary in plain words ----
 st.subheader("Summary")
@@ -106,8 +112,45 @@ st.dataframe(outlier_table, hide_index=True, width="stretch")
 st.caption("A value is a possible outlier if it is below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR. "
            "Outliers are not always errors. A human should check them.")
 
-# ---- 6. V2 Step 5: every issue explained, one card each ----
-st.subheader("5. Each issue explained")
+# ---- Part A feedback, Step 1: the same value written in different ways ----
+st.subheader("5. Same value, different spellings")
+if not variants:
+    st.success("No values found that are written in different ways.")
+else:
+    st.write("These values look like the same answer written in different ways "
+             "(upper/lower case, extra spaces, or a one-letter short form). "
+             "Nothing is changed unless you approve it in the issue cards below.")
+    variant_table = pd.DataFrame([
+        {"column": g["column"],
+         "spellings found (rows)": ", ".join(f"'{v}' ({n})" for v, n in g["variants"].items()),
+         "suggested standard": g["standard"],
+         "rows to change": len(g["rows_to_change"])}
+        for g in variants])
+    st.dataframe(variant_table, hide_index=True, width="stretch")
+    st.caption("If your data dictionary lists the allowed values, its spelling is suggested. "
+               "Otherwise the full word, as it is written most often.")
+
+# ---- Part A feedback, Step 2: dates ----
+st.subheader("6. Dates")
+if not date_checks:
+    st.info("No date columns. If a column holds dates, set its type to 'date' on the "
+            "**Variable Setup** page.")
+else:
+    date_table = pd.DataFrame([
+        {"column": col, "readable dates": info["n_dates"],
+         "earliest": info["earliest"], "latest": info["latest"],
+         "cannot be read": len(info["unreadable"]["rows"]),
+         "in the future": len(info["future"]["rows"]),
+         "before 1900": len(info["too_old"]["rows"]),
+         "formats": "; ".join(f"{name}: {n}" for name, n in info["formats"].items())}
+        for col, info in date_checks.items()])
+    st.dataframe(date_table.astype(str), hide_index=True, width="stretch")
+    st.caption("Earliest and latest leave out dates in the future or before 1900. "
+               "Dates like 05/03/2021 are read as day/month/year (India/UK style). "
+               "Nothing is changed: each problem has its own card below.")
+
+# ---- 7. V2 Step 5: every issue explained, one card each ----
+st.subheader("7. Each issue explained")
 st.write("For each issue: why it matters, how it changes the results (Python calculates "
          "them with and without the problem rows), and what could be done.")
 issues = explain_quality_issues(df, get_variable_types(), ranges, allowed)

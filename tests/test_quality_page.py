@@ -1,5 +1,7 @@
 """Test the Data Quality Dashboard page with Streamlit's AppTest (no browser needed)."""
 
+from pathlib import Path
+
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
@@ -28,3 +30,20 @@ def test_page_shows_the_right_numbers():
     assert metrics["Duplicate rows"] == "1"
     # V2: no built-in rules, so the page says "not checked" (rules come with the data dictionary)
     assert metrics["Unexpected values"] == "not checked"
+
+
+def test_page_shows_spelling_variants():
+    # Part A feedback Step 1: the demo file has M / male / "Male " / F / female ...
+    demo = Path(__file__).resolve().parent.parent / "data" / "synthetic_ckd_spelling_demo.csv"
+    df = pd.read_csv(demo)
+    at = AppTest.from_file(PAGE)
+    at.session_state["dataset"] = df
+    at.session_state["dataset_name"] = "synthetic_ckd_spelling_demo.csv"
+    at.run()
+
+    assert not at.exception
+    metrics = {m.label: m.value for m in at.metric}
+    # 4 groups: sex Male, sex Female, diabetes Yes, diabetes No ("NO")
+    assert metrics["Values spelt differently"] == "4"
+    headers = [h.value for h in at.subheader]
+    assert "5. Same value, different spellings" in headers

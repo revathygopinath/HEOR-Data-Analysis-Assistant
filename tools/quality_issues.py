@@ -21,6 +21,8 @@ import pandas as pd
 
 from tools.analysis_copy import make_change
 from tools.data_quality import assess_data_quality, plural
+from tools.date_checks import EARLIEST_DATE, check_dates
+from tools.standardisation import standardised_copy
 from tools.variable_types import GROUP_TYPES, NUMBER_TYPES, resolve_types
 
 MAX_IMPACT_COLUMNS = 3        # duplicates: show the effect on at most 3 number columns
@@ -37,6 +39,9 @@ ACTIONS = {
                         "different patients with the same values?",
     "keep": "Keep it as it is, if it is real, and note this in the report.",
     "keep_missing": "Keep the values missing. The calculations already leave them out.",
+    "set_missing_dates": "Mark these dates as missing, so they are left out.",
+    "exclude_rows": "Exclude these patient rows from the analysis.",
+    "keep_dates": "Keep them as they are, if the source confirms the dates are right.",
 }
 
 
@@ -164,6 +169,96 @@ def _duplicate_issue(df, duplicates, types) -> dict:
     }
 
 
+def _variant_issue(df, group) -> dict:
+    """Part A feedback, Step 1: one value written in different ways (M / Male / male)."""
+    col, standard, rows = group["column"], group["standard"], group["rows_to_change"]
+    others = [v for v in group["variants"] if v != standard]
+    others_text = ", ".join(f"'{v}'" for v in others)
+    counts = ", ".join(f"'{v}' {n}x" for v, n in group["variants"].items())
+    return {
+        "kind": "spelling variants", "column": col, "row_numbers": rows,
+        "title": f"{col}: {others_text} may mean '{standard}' ({plural(len(rows), 'row')})",
+        "why": (f"In {col}, these values look like the same answer written in different "
+                f"ways: {counts}. The computer counts each spelling as a separate group, so "
+                f"the counts and percentages for '{standard}' are too low. Please check that "
+                "they really mean the same thing before you replace them."),
+        # Here we compare NOW with AFTER standardising (no rows are removed)
+        "impact": category_impact(df[col], standardised_copy(df[col], [group])),
+        "impact_labels": ("now", "after standardising"),
+        "actions": [f"Replace {others_text} with '{standard}' in {plural(len(rows), 'row')}.",
+                    ACTIONS["check_source"], ACTIONS["keep"]],
+        "replace_with": standard,
+    }
+
+
+# Part A feedback, Step 2: dates --------------------------------------------
+
+_DATE_PROBLEMS = {
+    # key: (title words, why it matters)
+    "unreadable": ("cannot be read as a date",
+                   "Python cannot turn {them} into a real calendar date (for example a "
+                   "30th of February, a word like 'unknown', or a month above 12). "
+                   "{They} are treated as missing in any date calculation."),
+    "future": ("in the future",
+               "A recorded date cannot be later than today. This is usually a typing "
+               "error in the year (2031 instead of 2021)."),
+    "too_old": (f"before {EARLIEST_DATE:%Y-%m-%d}",
+                "A date this old is not believable for this kind of study. It is usually a "
+                "typing error in the year (1021 instead of 2021)."),
+}
+
+
+def date_impact(df: pd.DataFrame, col: str, row_numbers: list) -> list[dict]:
+    """Readable dates, earliest and latest: with and without the problem rows.
+    Calculated on a temporary copy; the real data is not changed."""
+    def summary(frame):
+        info = check_dates(frame[[col]], {col: "date"})[col]
+        return {"rows": len(frame), "readable dates": info["n_dates"],
+                "earliest believable date": info["earliest"],
+                "latest believable date": info["latest"]}
+    a, b = summary(df), summary(_without_rows(df, row_numbers))
+    return [{"statistic": k, "with": a[k], "without": b[k]} for k in a]
+
+
+def _date_issue(df, col, key, problem) -> dict:
+    rows, values = problem["rows"], problem["values"]
+    words, why = _DATE_PROBLEMS[key]
+    many = len(rows) > 1
+    why = why.format(them="these values" if many else "this value",
+                     They="They" if many else "It")
+    shown = ", ".join(f"'{v}' (row {r})" for v, r in list(zip(values, rows))[:5])
+    return {
+        "kind": "date problem", "column": col, "row_numbers": rows,
+        "title": f"{col}: {plural(len(rows), 'date')} {words} "
+                 f"({'rows' if many else 'row'} {', '.join(str(r) for r in rows)})",
+        "why": f"Found: {shown}{' ...' if len(rows) > 5 else ''}. {why}",
+        "impact": date_impact(df, col, rows),
+        "actions": [ACTIONS[a] for a in ("check_source", "set_missing_dates",
+                                         "exclude_rows" if many else "exclude_row", "keep")],
+    }
+
+
+def _mixed_format_issue(df, col, info) -> dict:
+    rows = info["minority_rows"]
+    total = sum(info["formats"].values())
+    counts = ", ".join(f"{name}: {n}" for name, n in info["formats"].items())
+    return {
+        "kind": "mixed date formats", "column": col, "row_numbers": rows,
+        "title": f"{col}: dates written in {len(info['formats'])} different formats "
+                 f"({plural(len(rows), 'row')} differ)",
+        "why": (f"Formats found: {counts}. Most dates are {info['main_format']}. When "
+                "formats are mixed, the data often came from different sources, and day "
+                "and month may be swapped: 05/03/2021 is 5 March in India and the UK, but "
+                "3 May in the US. SHREE reads day/month/year (India/UK style). Please check "
+                "the rows that differ."),
+        "impact": [{"statistic": name, "with": n,
+                    "without": f"{round(100 * n / total, 1)}%"}
+                   for name, n in info["formats"].items()],
+        "impact_labels": ("rows", "share of the dates"),
+        "actions": [ACTIONS["check_source"], ACTIONS["keep_dates"]],
+    }
+
+
 def _missing_issue(df, col, info, types) -> dict:
     n_used = int(df[col].notna().sum())
     return {
@@ -186,15 +281,29 @@ def explain_quality_issues(df: pd.DataFrame, variable_types: dict | None = None,
                            ranges: dict | None = None, allowed: dict | None = None) -> list[dict]:
     """Every data-quality issue with why / impact / actions.
 
-    Order: unexpected values first (most likely errors), then duplicates,
-    outliers, and missing values. Each issue gets a number ("id") 1, 2, 3 ...
+    Order: unexpected values first (most likely errors), then different
+    spellings of the same value, date problems, duplicates, outliers, and
+    missing values. Each issue gets a number ("id") 1, 2, 3 ...
     """
     types = resolve_types(df, variable_types)
     quality = assess_data_quality(df, variable_types, ranges, allowed)
     issues = []
 
+    # Cells already covered by a 'spelling variants' card. We do not show them
+    # twice (once as 'unexpected', once as 'spelling'): one card is clearer.
+    covered = {(g["column"], r) for g in quality["value_variants"] for r in g["rows_to_change"]}
     for problem in quality["unexpected_values"]:
+        if (problem["column"], problem["row_number"]) in covered:
+            continue
         issues.append(_unexpected_issue(df, problem, types, allowed or {}))
+    for group in quality["value_variants"]:
+        issues.append(_variant_issue(df, group))
+    for col, info in quality["date_checks"].items():
+        for key in _DATE_PROBLEMS:
+            if info[key]["rows"]:
+                issues.append(_date_issue(df, col, key, info[key]))
+        if info["mixed_formats"]:
+            issues.append(_mixed_format_issue(df, col, info))
     if quality["duplicates"]["count"] > 0:
         issues.append(_duplicate_issue(df, quality["duplicates"], types))
     for col, info in quality["outliers"].items():
@@ -219,9 +328,10 @@ def _possible_changes(issue: dict) -> dict:
     rows, col, title = issue["row_numbers"], issue["column"], issue["title"]
     changes = {}
     for text in issue["actions"]:
-        if text == ACTIONS["set_missing"]:
+        if text in (ACTIONS["set_missing"], ACTIONS["set_missing_dates"]):
             changes[text] = make_change("set_missing", rows, col, issue=title)
-        elif text in (ACTIONS["exclude_row"], ACTIONS["exclude_duplicates"]):
+        elif text in (ACTIONS["exclude_row"], ACTIONS["exclude_duplicates"],
+                      ACTIONS["exclude_rows"]):
             changes[text] = make_change("exclude_rows", rows, issue=title)
         elif text.startswith("Replace '"):
             changes[text] = make_change("replace_value", rows, col,

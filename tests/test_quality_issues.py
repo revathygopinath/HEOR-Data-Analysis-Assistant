@@ -45,9 +45,14 @@ def test_age_150_mean_with_and_without():
 
 
 def test_category_issue_shows_counts_with_and_without():
-    issue = issues_by_title()["sex: unexpected value Female (row 4)"]
+    # Part A feedback Step 1: "Female" next to allowed "F" is now shown as a
+    # spelling variant. "without" = after replacing Female with F.
+    issue = issues_by_title()["sex: 'Female' may mean 'F' (1 row)"]
     assert impact_row(issue, "Female n (%)") == {"statistic": "Female n (%)",
                                                  "with": "1 (16.7%)", "without": "0 (0.0%)"}
+    # F: 3 of 6 = 50.0% now, 4 of 6 = 66.7% after
+    assert impact_row(issue, "F n (%)") == {"statistic": "F n (%)",
+                                            "with": "3 (50.0%)", "without": "4 (66.7%)"}
 
 
 def test_duplicates_show_row_count_and_mean_change():
@@ -81,8 +86,8 @@ def test_actions_include_the_four_basic_choices():
 
 
 def test_female_gets_a_suggested_replacement():
-    actions = issues_by_title()["sex: unexpected value Female (row 4)"]["actions"]
-    assert "Replace 'Female' with 'F' (it may be another spelling of 'F')." in actions
+    actions = issues_by_title()["sex: 'Female' may mean 'F' (1 row)"]["actions"]
+    assert "Replace 'Female' with 'F' in 1 row." in actions
 
 
 def test_issues_are_numbered_and_unexpected_values_come_first():

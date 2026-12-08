@@ -38,6 +38,12 @@ METHODS = [
     "Continuous variables: mean (SD) and median [Q1, Q3]. Categorical variables: count (%).",
     "Missing values were left out of each calculation; the number used (n) is shown.",
     "Possible outliers were flagged with the IQR rule (below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR).",
+    "Text values that differ only in upper/lower case or spaces, or that are a one-letter "
+    "short form of a word in the same column (e.g. M for Male), were flagged as possibly the "
+    "same value. They were only changed if the analyst approved it (see the decision log).",
+    "Date columns were checked for dates that cannot be read, dates in the future, dates "
+    "before 1900, and mixed date formats. Problem dates were flagged, never changed "
+    "automatically.",
 ]
 LIMITATIONS = [
     "This is an exploratory, preliminary analysis. It is not a validated or final result.",
@@ -50,8 +56,10 @@ LIMITATIONS = [
     # V2 Step 8: what the data-quality checks can NOT find yet
     "No cross-column rules are checked. For example, a diagnosis date before the birth "
     "date, or a male patient recorded as pregnant, is not found.",
-    "Dates are not checked against a range. For example, a visit date in the future is "
-    "not flagged.",
+    "Dates are only checked against fixed limits (not in the future, not before 1900). "
+    "A study-specific window (for example, only 2015 to 2023) is not checked yet.",
+    "Dates written like 05/03/2021 are read as day/month/year. A file written in US style "
+    "(month/day/year) would be misread; mixed formats are flagged for review.",
     "Wrong units are not found directly. For example, a weight entered in pounds instead "
     "of kg is only flagged if it falls outside the plausible range in the data dictionary.",
     "The analysis copy and the decision log are kept only while the app is open in the "

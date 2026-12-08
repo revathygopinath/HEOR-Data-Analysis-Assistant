@@ -41,7 +41,10 @@ _DATE_LIKE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
 def _share_parsed_as_dates(values: pd.Series) -> float:
     """Of the non-empty text values, what share can be read as a date (0 to 1)?"""
     text = values.dropna().astype(str).str.strip()
-    if text.empty or not text.str.match(_DATE_LIKE).all():
+    # Part A feedback Step 2: a FEW bad entries ("not known", "31/02/2021") must not
+    # hide a date column, otherwise the date checks would never see it.
+    # So 90% date-like is enough (before: 100%).
+    if text.empty or text.str.match(_DATE_LIKE).mean() < 0.9:
         return 0.0
     with warnings.catch_warnings():          # pandas warns about mixed formats
         warnings.simplefilter("ignore")

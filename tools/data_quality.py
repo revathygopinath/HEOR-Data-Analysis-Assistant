@@ -7,6 +7,8 @@ A human decides what to do with each flag.
 
 import pandas as pd
 
+from tools.date_checks import check_dates, date_problem_summary
+from tools.standardisation import find_value_variants
 from tools.variable_types import NUMBER_TYPES, columns_of_type, resolve_types
 
 # V2 Step 4: NO disease-specific rules live in the code any more.
@@ -122,7 +124,7 @@ def check_outliers(df: pd.DataFrame, variable_types: dict | None = None) -> dict
 
 def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
                         ranges: dict | None = None, allowed: dict | None = None) -> dict:
-    """Run all four checks and add a short plain-English summary.
+    """Run all six checks and add a short plain-English summary.
 
     ranges / allowed: rules from the user's data dictionary (see
     validation/data_dictionary.py). None = no rules: this check is skipped.
@@ -132,6 +134,10 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
     unexpected = check_unexpected(df, ranges, allowed)
     rules_given = bool(ranges) or bool(allowed)
     outliers = check_outliers(df, variable_types)
+    # Part A feedback, Step 1: the same value written in different ways (M / Male / male)
+    variants = find_value_variants(df, variable_types, allowed)
+    # Part A feedback, Step 2: unreadable, future, too old, or mixed-format dates
+    dates = check_dates(df, variable_types)
 
     summary = []
     for col, info in missing.items():
@@ -144,6 +150,11 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
     for col, info in outliers.items():
         if info["count"] > 0:
             summary.append(f"{col}: {plural(info['count'], 'possible outlier')} (IQR rule).")
+    for g in variants:
+        spellings = ", ".join(f"'{v}'" for v in g["variants"])
+        summary.append(f"{g['column']}: {spellings} may be the same value, written in "
+                       f"different ways (suggested: '{g['standard']}').")
+    summary.extend(date_problem_summary(dates))
     if not summary:
         summary.append("No data-quality problems found.")
 
@@ -156,6 +167,8 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
         # Where the plausibility rules came from (shown on the page and in the report)
         "rules_source": "your data dictionary" if rules_given else "none (no rules were given)",
         "outliers": outliers,
+        "value_variants": variants,
+        "date_checks": dates,
         "summary": summary,
         "note": "Problems are flagged for human review. No records were changed or removed. "
                 "Row numbers count the first patient row as row 1."

@@ -22,7 +22,7 @@ from tools.quality_issues import ACTIONS
 from workflow.session import add_change, add_decision, get_explanation, save_explanation
 
 # Actions that need no data change, but can still be RECORDED as a decision
-_KEEP_ACTIONS = (ACTIONS["keep"], ACTIONS["keep_missing"])
+_KEEP_ACTIONS = (ACTIONS["keep"], ACTIONS["keep_missing"], ACTIONS["keep_dates"])
 
 
 def show_issue_card(issue: dict) -> None:
@@ -31,8 +31,12 @@ def show_issue_card(issue: dict) -> None:
         st.write(issue["why"])
 
         st.markdown("**Effect on the results** (calculated by Python)")
+        # Most issues compare WITH vs WITHOUT the problem rows. A spelling issue
+        # compares NOW vs AFTER STANDARDISING, so it brings its own labels.
+        now_label, after_label = issue.get("impact_labels",
+                                           ("with these rows (now)", "without these rows"))
         impact = pd.DataFrame(issue["impact"]).rename(columns={
-            "with": "with these rows (now)", "without": "without these rows"})
+            "with": now_label, "without": after_label})
         # Mixed numbers and text in one column: show everything as text
         st.dataframe(impact.astype(str), hide_index=True, width="stretch")
 

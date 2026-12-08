@@ -113,6 +113,19 @@ def _run_quality(df, inputs, outputs, types, dictionary):
         "outliers": {c: {"count": o["count"], "lower_limit": o["lower_limit"],
                          "upper_limit": o["upper_limit"]}
                      for c, o in q["outliers"].items()},
+        # Part A feedback Step 1: the same value written in different ways
+        "value_variants": [{"column": g["column"], "variants": g["variants"],
+                            "suggested_standard": g["standard"],
+                            "n_rows_to_change": len(g["rows_to_change"])}
+                           for g in q["value_variants"][:MAX_LIST]],
+        # Part A feedback Step 2: date problems per date column (counts + first rows)
+        "date_checks": {c: {"readable_dates": d["n_dates"], "earliest": d["earliest"],
+                            "latest": d["latest"],
+                            "n_unreadable": len(d["unreadable"]["rows"]),
+                            "n_in_future": len(d["future"]["rows"]),
+                            "n_before_1900": len(d["too_old"]["rows"]),
+                            "formats": d["formats"]}
+                        for c, d in q["date_checks"].items()},
         "summary": q["summary"],
         "note": q["note"],
     }
@@ -179,7 +192,9 @@ TOOLS = {
     "assess_data_quality": (
         "Data-quality check: missing values per column, duplicate rows, unexpected "
         "values (outside plausible ranges or not in allowed categories; only checked when "
-        "the user gave a data dictionary) and possible outliers (IQR rule). Only reports "
+        "the user gave a data dictionary), possible outliers (IQR rule) and the same "
+        "value written in different ways (e.g. M / Male / male), and date problems "
+        "(cannot be read, in the future, before 1900, mixed formats). Only reports "
         "problems; never changes data.",
         NoInputs, _run_quality),
     "explain_quality_issues": (

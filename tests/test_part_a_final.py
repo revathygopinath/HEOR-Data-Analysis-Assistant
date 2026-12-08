@@ -130,5 +130,6 @@ def test_ai_has_no_tool_that_changes_data():
 def test_report_lists_the_new_limitations():
     text = " ".join(LIMITATIONS)
     assert "cross-column" in text
-    assert "Dates are not checked against a range" in text
+    # Part A feedback Step 2: dates ARE checked now, against fixed limits only
+    assert "Dates are only checked against fixed limits" in text
     assert "Wrong units" in text
