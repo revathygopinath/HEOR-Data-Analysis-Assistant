@@ -8,3 +8,4 @@ groq>=1.0             # talks to the Groq LLM API (Phase 3)
 python-dotenv>=1.0    # reads the secret API key from the .env file
 pydantic>=2.7         # checks the inputs the AI sends to our tools
 openpyxl>=3.1         # reads Excel (.xlsx) files (V2)
+python-docx>=1.1      # builds the editable Word (.docx) report (Part B)

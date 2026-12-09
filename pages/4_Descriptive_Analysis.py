@@ -11,7 +11,9 @@ import streamlit as st
 
 from tools.baseline_table import baseline_as_dataframe, group_columns, make_baseline_table
 from tools.descriptive_stats import describe_dataset
+from tools.export import build_results_excel, build_word_report, table_sections
 from tools.missing_data import missing_as_dataframe, missing_data_summary
+from tools.report import LIMITATIONS, METHODS
 from ui.ai_explain import show_ai_explanation
 from workflow.session import (get_dataset, get_dataset_name, get_dictionary,
                               get_variable_types,
@@ -70,6 +72,23 @@ for note in missing["notes"][1:]:          # notes[0] (the baseline rule) is sho
     st.caption(note)
 st.download_button("Download missing-data table (CSV)", missing_df.to_csv(index=False),
                    file_name="missing_data.csv", mime="text/csv", key="missing_csv")
+
+# ---- Part B Step 3: both tables as Excel and as an editable Word file ----
+st.markdown("**Download both tables** (Table 1 + missing data, with the same split):")
+sections = table_sections(df, get_variable_types(),
+                          group_by=None if choice == NO_GROUP else choice,
+                          dictionary=get_dictionary())
+name = get_dataset_name() or "dataset"
+left, right = st.columns(2)
+left.download_button("Excel (.xlsx)", build_results_excel(sections, name),
+                     file_name="shree_tables.xlsx", key="tables_xlsx",
+                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+right.download_button("Word, editable (.docx)",
+                      build_word_report(sections, name, methods=METHODS,
+                                        limitations=LIMITATIONS),
+                      file_name="shree_tables.docx", key="tables_docx",
+                      mime="application/vnd.openxmlformats-officedocument."
+                           "wordprocessingml.document")
 st.caption("The tables below (3 and 4) count every ROW of the file, not patients.")
 
 # ---- 4. Number columns: one row per column ----

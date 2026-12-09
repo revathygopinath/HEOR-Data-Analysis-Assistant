@@ -7,9 +7,12 @@ Tools 1, 2 and 3, so every number in it comes from Python.
 
 import streamlit as st
 
+from tools.data_quality import assess_data_quality
+from tools.export import build_results_excel, build_word_report, table_sections
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
+from validation.data_dictionary import dictionary_to_rules
 from workflow.session import (get_changes, get_decision_log, get_dataset, get_dataset_name, get_dictionary, get_rules, get_variable_types,
                               variable_types_note, data_version_note)
 
@@ -28,7 +31,7 @@ st.caption(data_version_note())
 
 st.markdown(
     """
-The PDF report has these parts:
+The PDF report has these parts (the Word report has the same tables, and can be edited):
 1. Dataset overview
 2. Data quality (with the decision log)
 3. Baseline characteristics
@@ -84,6 +87,26 @@ st.download_button(
     mime="application/pdf",               # tells the browser "this is a PDF"
     key="download_report",
 )
+
+# ---- Part B Step 3: the same results as an editable Word file and as Excel ----
+st.markdown("**Editable versions** (Table 1 and missing data for all patients, no split; "
+            "the same AI explanation as the PDF):")
+sections = table_sections(df, types, dictionary=get_dictionary())
+ranges, allowed = dictionary_to_rules(get_dictionary())
+quality = assess_data_quality(df, types, ranges, allowed, get_rules())
+name = get_dataset_name() or "dataset"
+left, right = st.columns(2)
+right.download_button(
+    "Download Word report (.docx)",
+    data=build_word_report(sections, name, explanation=explanation_text,
+                           quality_summary=quality["summary"],
+                           methods=METHODS, limitations=LIMITATIONS),
+    file_name="heor_preliminary_report.docx", key="download_word",
+    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+left.download_button(
+    "Download results (Excel)", data=build_results_excel(sections, name),
+    file_name="heor_results.xlsx", key="download_excel",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 # ---- 5. Show methods and limitations on screen too ----
 with st.expander("Methods used in the report"):

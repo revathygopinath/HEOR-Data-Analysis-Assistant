@@ -64,3 +64,14 @@ def test_missing_data_section_shows_flag_and_handling_statement():
     assert not at.exception
     assert any("egfr: 2 of 4 patients (50.0%)" in w.value for w in at.warning)
     assert any("no imputation" in i.value for i in at.info)
+
+
+def test_tables_can_be_downloaded_as_excel_and_word():
+    """Part B Step 3: CSV x2 (Steps 1, 2) + Excel + Word."""
+    at = AppTest.from_file(PAGE)
+    at.session_state["dataset"] = pd.DataFrame({"age": [40, 50], "sex": ["Male", "Female"]})
+    at.session_state["dataset_name"] = "demo.csv"
+    at.run()
+
+    assert not at.exception
+    assert len(at.get("download_button")) == 4

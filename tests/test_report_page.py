@@ -23,4 +23,4 @@ def test_page_offers_report_and_leaves_out_id():
 
     assert not at.exception
     assert at.multiselect(key="report_columns").value == ["eGFR", "sex"]   # no patient_id
-    assert len(at.get("download_button")) == 1
+    assert len(at.get("download_button")) == 3        # PDF, Excel, Word (Part B Step 3)
