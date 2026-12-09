@@ -27,6 +27,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import describe_dataset
 from tools.analysis_copy import describe_change
+from tools.baseline_table import make_baseline_table
 from tools.decision_log import log_as_table
 from tools.profiling import profile_dataset
 from validation.data_dictionary import dictionary_as_table, dictionary_to_rules
@@ -35,7 +36,8 @@ METHODS = [
     "Numbers were calculated with Python (pandas). No number was produced by an AI model.",
     "Each column was analysed by its variable type (numerical, categorical, binary, date "
     "or ID). Python guessed the types; the user could confirm or change them.",
-    "Continuous variables: mean (SD) and median [Q1, Q3]. Categorical variables: count (%).",
+    "Continuous variables: mean (SD) and median [Q1, Q3]. Categorical variables: count (%) "
+    "of patients with a value; missing values are shown on their own row.",
     "Missing values were left out of each calculation; the number used (n) is shown.",
     "Possible outliers were flagged with the IQR rule (below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR).",
     "Text values that differ only in upper/lower case or spaces, or that are a one-letter "
@@ -65,8 +67,10 @@ LIMITATIONS = [
     "of kg is only flagged if it falls outside the plausible range in the data dictionary.",
     "The analysis copy and the decision log are kept only while the app is open in the "
     "browser. Download the decision log (Excel) and this report to keep them.",
-    "When a patient has several rows (repeat visits), the descriptive statistics count "
-    "ROWS, not patients. A per-patient baseline table (e.g. first visit only) is not built yet.",
+    "Baseline table (Table 1): when a patient has several rows (repeat visits), each "
+    "patient is counted once, using their earliest visit date (or their first row if there "
+    "is no date column). Later visits are not used in Table 1. Other summaries and charts "
+    "still count rows.",
     "Repeat visits are told apart from duplicates using the first ID column and the first "
     "date column. Other visit keys (e.g. visit number) are not used yet.",
     "No statistical tests, predictions, economic outcomes or treatment advice are given.",
@@ -235,9 +239,12 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
 
     # --- 3. Baseline characteristics (Tool 3) ---
     story.append(Paragraph("3. Baseline characteristics", H2))
-    base_rows = [["Variable", "Level / statistic", "Value", "n"]] + [
-        [r["variable"], r["level"], r["value"], r["n"]] for r in stats["baseline_table"]]
-    story.append(_simple_table(base_rows, col_widths=[100, 110, 130, 40]))
+    # Part B Step 1: the per-patient Table 1 (each patient counted once)
+    table1 = make_baseline_table(df, variable_types, dictionary=dictionary)
+    story.append(Paragraph(_safe_text(table1["baseline_rule"]), P))
+    story.append(_simple_table([table1["columns"]] + [[r[c] for c in table1["columns"]]
+                                                      for r in table1["rows"]],
+                               col_widths=[200, 180]))
 
     # --- 4. Charts ---
     story.append(Paragraph("4. Charts", H2))

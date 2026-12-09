@@ -33,12 +33,12 @@ TOPICS = {
                  "values and possible outliers. Say which issues a human should review first.",
     },
     "descriptive": {
-        "tools": ["describe_dataset"],
-        "focus": "the baseline characteristics of the patients: the typical values and "
-                 "spread of the number columns, and the make-up of the category columns.",
+        "tools": ["baseline_table"],
+        "focus": "the baseline characteristics of the patients (each patient counted "
+                 "once): the typical values and spread of the number columns, and the make-up of the category columns.",
     },
     "report": {
-        "tools": ["profile_dataset", "assess_data_quality", "describe_dataset"],
+        "tools": ["profile_dataset", "assess_data_quality", "baseline_table"],
         "focus": "a short overall summary for a preliminary analysis report: what the "
                  "dataset contains, the main data-quality issues, and the baseline "
                  "characteristics. Use at most 2 short paragraphs and no headings. "

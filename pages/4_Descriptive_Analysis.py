@@ -1,15 +1,18 @@
 """Descriptive Analysis: shows the statistics that Tool 3 calculates.
 
 This page only SHOWS results. All the maths happens in
-tools/descriptive_stats.py (the same function the AI assistant calls).
+tools/descriptive_stats.py and tools/baseline_table.py (Part B Step 1),
+the same functions the AI assistant calls.
 """
 
 import pandas as pd
 import streamlit as st
 
+from tools.baseline_table import baseline_as_dataframe, group_columns, make_baseline_table
 from tools.descriptive_stats import describe_dataset
 from ui.ai_explain import show_ai_explanation
-from workflow.session import (get_dataset, get_dataset_name, get_variable_types,
+from workflow.session import (get_dataset, get_dataset_name, get_dictionary,
+                              get_variable_types,
                               variable_types_note, data_version_note)
 
 st.title("Descriptive analysis")
@@ -31,10 +34,24 @@ stats = describe_dataset(df, get_variable_types())
 numeric = stats["numeric_summary"]          # {column: {n, mean, sd, ...}}
 categorical = stats["categorical_summary"]  # {column: {n, missing, levels}}
 
-# ---- 3. Baseline characteristics ("Table 1") ----
-st.subheader("1. Baseline characteristics")
-st.write("Number columns: mean (SD) and median [Q1, Q3]. Category columns: count (%).")
-st.dataframe(pd.DataFrame(stats["baseline_table"]), hide_index=True, width="stretch")
+# ---- 3. Baseline characteristics ("Table 1"), ONE ROW PER PATIENT ----
+st.subheader("1. Baseline characteristics (Table 1)")
+st.write("Each patient is counted **once**. Number columns: mean (SD) and median "
+         "[Q1, Q3]. Category columns: n (%) of patients with a value.")
+NO_GROUP = "(no split: Overall only)"
+choice = st.selectbox("Split the table by", [NO_GROUP] + group_columns(df, get_variable_types()),
+                      key="baseline_group",
+                      help="Only category or yes/no columns with 2 to 8 values are listed.")
+table = make_baseline_table(df, get_variable_types(),
+                            group_by=None if choice == NO_GROUP else choice,
+                            dictionary=get_dictionary())
+baseline_df = baseline_as_dataframe(table)
+st.dataframe(baseline_df, hide_index=True, width="stretch")
+for note in table["notes"]:
+    st.caption(note)
+st.download_button("Download Table 1 (CSV)", baseline_df.to_csv(index=False),
+                   file_name="baseline_table.csv", mime="text/csv", key="baseline_csv")
+st.caption("The tables below (2 and 3) count every ROW of the file, not patients.")
 
 # ---- 4. Number columns: one row per column ----
 st.subheader("2. Number columns")

@@ -56,6 +56,9 @@ RULES
    (for example profile_dataset, assess_data_quality, describe_dataset). You may call
    them together in ONE step. In the explanation, copy numbers exactly as the tools
    gave them, and do not add units.
+10. For "baseline characteristics", "Table 1" or "compare patients by <group>", use
+   baseline_table. It counts each patient ONCE (their first visit). describe_dataset
+   counts every ROW, so use it for questions about all rows or all visits.
 
 {wording_rules}"""
 

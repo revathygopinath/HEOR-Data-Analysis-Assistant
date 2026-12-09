@@ -22,6 +22,7 @@ from typing import Literal
 import pandas as pd
 from pydantic import BaseModel, Field, ValidationError
 
+from tools.baseline_table import make_baseline_table
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import summarize_categorical, summarize_numeric
 from tools.profiling import profile_dataset
@@ -67,6 +68,13 @@ class ChartInputs(BaseModel):
     column: str = Field(description="The column to plot.")
     group_by: str | None = Field(
         default=None, description="Only for box plots: a category column to split by.")
+
+
+class BaselineInputs(BaseModel):
+    group_by: str | None = Field(
+        default=None,
+        description="Optional category or yes/no column to split the table by "
+                    "(for example 'diabetes'). Leave empty for one Overall column.")
 
 
 class ReportInputs(BaseModel):
@@ -173,6 +181,19 @@ def _run_describe(df, inputs, outputs, types, dictionary, rules=None):
     }
 
 
+def _run_baseline(df, inputs, outputs, types, dictionary, rules=None):
+    table = make_baseline_table(df, types, group_by=inputs.group_by, dictionary=dictionary)
+    cols = table["columns"]
+    return {
+        "columns": cols,
+        # rows as short lists (not dicts) to save tokens
+        "rows": [[row[c] for c in cols] for row in table["rows"]],
+        "n_patients": table["n_patients"],
+        "n_rows_in_file": table["n_rows_in_file"],
+        "notes": table["notes"],
+    }
+
+
 def _run_chart(df, inputs, outputs, types, dictionary, rules=None):
     fig = make_chart(df, inputs.chart_type, inputs.column, inputs.group_by,
                      variable_types=types)
@@ -223,6 +244,12 @@ TOOLS = {
         "Descriptive statistics / baseline characteristics. Numbers: n, missing, mean, "
         "SD, median, Q1, Q3, min, max. Categories: count and percent of each value.",
         DescribeInputs, _run_describe),
+    "baseline_table": (
+        "Baseline characteristics table ('Table 1') counted PER PATIENT (one row per "
+        "patient: their first visit), optionally split by a category column. Use this for "
+        "'baseline characteristics', 'Table 1' or 'compare patients by <group>'. "
+        "Descriptive only: no p-values.",
+        BaselineInputs, _run_baseline),
     "make_chart": (
         "Draw ONE chart for the user: histogram, bar chart or box plot.",
         ChartInputs, _run_chart),
