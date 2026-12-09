@@ -16,6 +16,12 @@ APP_TITLE = "HEOR Data Analysis Assistant"
 APP_NAME = "SHREE"
 APP_VERSION = "2.2.0"     # Part B: 2.2 (2.1 = Part A feedback)
 
+# Part B Step 6: show p-values on the Group Comparison page by default?
+# False = SMD + confidence intervals only (common RWE practice for comparing groups at
+# baseline; p-values mostly depend on the number of patients). The tests still run, and
+# the page has a tick box to show them. Change to True if the reviewer prefers p-values.
+SHOW_P_VALUES = False
+
 # Biggest CSV we accept, in megabytes. Keeps the app fast on a laptop.
 MAX_FILE_SIZE_MB = 20
 
