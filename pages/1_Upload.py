@@ -12,8 +12,8 @@ import streamlit as st
 
 from validation.file_checks import (ALLOWED_EXTENSIONS, FileCheckError, is_excel,
                                     list_excel_sheets, load_table)
-from workflow.session import (get_chosen_sheet, get_uploaded_file, save_chosen_sheet,
-                              save_dataset, save_uploaded_file)
+from workflow.session import (get_chosen_sheet, get_uploaded_file, log_dataset_loaded,
+                              save_chosen_sheet, save_dataset, save_uploaded_file)
 
 st.title("Upload your dataset")
 st.info("Please upload synthetic or de-identified data only. No real patient names or IDs.")
@@ -52,5 +52,6 @@ if remembered is not None:
         # AI chat know exactly which table was used.
         name = f"{file_name} (sheet: {sheet})" if sheet else file_name
         save_dataset(df, name)
+        log_dataset_loaded(file_bytes, df)    # Step 5: first line of the decision log
         st.success(f"Loaded **{name}**: {len(df)} rows and {len(df.columns)} columns.")
         st.write("Go to the **Preview** page to check this is the right table.")

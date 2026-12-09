@@ -13,7 +13,8 @@ import pandas as pd
 import streamlit as st
 
 from tools.analysis_copy import apply_changes, describe_change
-from tools.decision_log import make_entry
+from validation.consistency_rules import describe_rule
+from tools.decision_log import fingerprint, make_entry
 
 _DATA_KEY = "dataset"
 _NAME_KEY = "dataset_name"
@@ -46,6 +47,22 @@ def get_dataset() -> pd.DataFrame | None:
 
 def get_dataset_name() -> str | None:
     return st.session_state.get(_NAME_KEY)
+
+
+def log_dataset_loaded(file_bytes: bytes, df: pd.DataFrame) -> None:
+    """Part A feedback Step 5: write ONE 'Setup' line in the decision log when a file is
+    loaded, with its fingerprint. The Upload page runs again on every click, so we
+    remember what we logged last and do not write the same line twice."""
+    key = (get_dataset_name(), fingerprint(file_bytes))
+    if st.session_state.get(_LOGGED_KEY) == key:
+        return
+    st.session_state[_LOGGED_KEY] = key
+    add_decision(make_entry(
+        "Setup", f"Loaded {get_dataset_name()}",
+        f"{len(df)} rows, {len(df.columns)} columns. File fingerprint (SHA-256): {key[1]}"))
+
+
+_LOGGED_KEY = "logged_dataset"
 
 
 # ---- V2: remember the uploaded FILE itself (not only the table) ----
@@ -82,6 +99,9 @@ _TYPES_KEY = "variable_types"
 def save_variable_types(types: dict) -> None:
     """types = {column name: "numerical" / "categorical" / "binary" / "date" / "id"}"""
     st.session_state[_TYPES_KEY] = (get_dataset_name(), dict(types))
+    # Part A feedback Step 5: the types change every result, so log them
+    add_decision(make_entry("Setup", "Variable types confirmed",
+                            "; ".join(f"{c}: {t}" for c, t in types.items())))
     # The AI chat and the saved AI explanations used the OLD types, so forget them.
     # (reset_chat is defined further down in this file; Python finds it when this runs.)
     reset_chat()
@@ -106,8 +126,13 @@ def save_dictionary(dictionary: dict | None) -> None:
     """Save the checked dictionary. None = remove it (back to no dictionary)."""
     if dictionary is None:
         st.session_state.pop(_DICT_KEY, None)
+        add_decision(make_entry("Setup", "Data dictionary removed"))
     else:
         st.session_state[_DICT_KEY] = (get_dataset_name(), dictionary)
+        n_rules = sum(1 for e in dictionary.values()
+                      if e["allowed"] or e["min"] is not None or e["max"] is not None)
+        add_decision(make_entry("Setup", "Data dictionary saved",
+                                f"{len(dictionary)} column(s), {n_rules} with a rule."))
     # New rules = different quality results, so the old AI answers no longer fit.
     reset_chat()
     st.session_state.pop(_EXPLAIN_KEY, None)
@@ -130,8 +155,11 @@ def save_rules(rules: list | None) -> None:
     """Save the checked rules. None = remove them."""
     if rules is None:
         st.session_state.pop(_RULES_KEY, None)
+        add_decision(make_entry("Setup", "Cross-column rules removed"))
     else:
         st.session_state[_RULES_KEY] = (get_dataset_name(), rules)
+        add_decision(make_entry("Setup", "Cross-column rules saved",
+                                "; ".join(describe_rule(r) for r in rules)))
     reset_chat()                                   # new rules = new quality results
     st.session_state.pop(_EXPLAIN_KEY, None)
 

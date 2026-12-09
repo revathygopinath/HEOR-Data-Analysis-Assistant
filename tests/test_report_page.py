@@ -23,4 +23,7 @@ def test_page_offers_report_and_leaves_out_id():
 
     assert not at.exception
     assert at.multiselect(key="report_columns").value == ["eGFR", "sex"]   # no patient_id
-    assert len(at.get("download_button")) == 3        # PDF, Excel, Word (Part B Step 3)
+    # PDF; Excel + Word (Part B Step 3); the analysis package (Part A Step 5, added in Part B)
+    assert [b.label for b in at.get("download_button")] == [
+        "Download PDF report", "Download results (Excel)", "Download Word report (.docx)",
+        "Download analysis package (zip)"]

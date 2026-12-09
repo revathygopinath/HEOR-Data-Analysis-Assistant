@@ -70,7 +70,9 @@ LIMITATIONS = [
     "Wrong units are not found directly. For example, a weight entered in pounds instead "
     "of kg is only flagged if it falls outside the plausible range in the data dictionary.",
     "The analysis copy and the decision log are kept only while the app is open in the "
-    "browser. Download the decision log (Excel) and this report to keep them.",
+    "browser. Download the analysis package (zip) on the Report page to keep everything.",
+    "The decision log records what was done, when and why, but not WHO did it: the app "
+    "has no user log-in yet.",
     "Baseline table (Table 1): when a patient has several rows (repeat visits), each "
     "patient is counted once, using their earliest visit date (or their first row if there "
     "is no date column). Later visits are not used in Table 1. Other summaries and charts "

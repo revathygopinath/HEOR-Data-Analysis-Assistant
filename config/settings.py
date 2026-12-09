@@ -10,6 +10,12 @@ load_dotenv()
 
 APP_TITLE = "HEOR Data Analysis Assistant"
 
+# Part A feedback Step 5: the app's name and version, written into every
+# decision log and analysis package, so anyone can see WHICH version made it.
+# Change the version when you release a new one (MAJOR.MINOR.PATCH).
+APP_NAME = "SHREE"
+APP_VERSION = "2.2.0"     # Part B: 2.2 (2.1 = Part A feedback)
+
 # Biggest CSV we accept, in megabytes. Keeps the app fast on a laptop.
 MAX_FILE_SIZE_MB = 20
 
@@ -20,6 +26,8 @@ PREVIEW_ROWS = 10
 # The secret key comes from .env. If it is missing we get None (no crash here).
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
-# Which Groq model to use. gpt-oss-120b supports tool calling.
+# Which Groq model to use. Checked on Groq's models page in Nov 2026:
+# gpt-oss-120b is a "production" model that supports tool calling.
+# (Older tutorials use llama-3.3-70b-versatile. Groq has switched that one off.)
 # You can change the model in .env without touching code.
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")

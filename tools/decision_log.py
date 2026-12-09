@@ -12,6 +12,9 @@ One entry is a small dict, for example:
      "rows": "4", "reason": "Age 150 is not possible"}
 
 The kinds of decision:
+    "Setup"       - (Part A feedback Step 5) the file was loaded, or the variable types,
+                    data dictionary or cross-column rules were saved. These are not data
+                    changes, but they change the RESULTS, so a reviewer must see them.
     "Applied"     - the analyst applied a change to the analysis copy
     "Kept as is"  - the analyst looked at the issue and chose NOT to change the data
     "Undone"      - the analyst took back the last applied change
@@ -23,12 +26,13 @@ entry. So the full history stays, like a lab notebook.
 Like every file in tools/: no Streamlit, no AI. Just plain Python.
 """
 
+import hashlib
 import io
 from datetime import datetime
 
 import pandas as pd
 
-DECISIONS = ("Applied", "Kept as is", "Undone", "Reset")
+DECISIONS = ("Setup", "Applied", "Kept as is", "Undone", "Reset")
 COLUMNS = ["time", "decision", "issue", "action", "rows", "reason"]
 NO_REASON = "(no reason given)"
 
@@ -47,6 +51,13 @@ def make_entry(decision: str, issue: str = "", action: str = "", rows=(),
         "rows": ", ".join(str(r) for r in rows),
         "reason": reason.strip() or NO_REASON,
     }
+
+
+def fingerprint(data: bytes) -> str:
+    """A SHA-256 "fingerprint" of a file: 64 letters/digits that change completely if
+    even ONE character of the file changes. Two files with the same fingerprint are
+    the same file. Used to prove WHICH data an analysis was run on."""
+    return hashlib.sha256(data).hexdigest()
 
 
 def log_as_table(entries: list[dict]) -> pd.DataFrame:

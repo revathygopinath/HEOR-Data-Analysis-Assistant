@@ -2,3 +2,5 @@
 venv/
 __pycache__/
 *.pdf
+# Unzipped SHREE analysis packages (they contain data: keep them out of GitHub)
+packages/

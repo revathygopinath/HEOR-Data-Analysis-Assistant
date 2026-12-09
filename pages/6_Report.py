@@ -8,13 +8,16 @@ Tools 1, 2 and 3, so every number in it comes from Python.
 import streamlit as st
 
 from tools.data_quality import assess_data_quality
+from tools.analysis_package import build_analysis_package
 from tools.export import build_results_excel, build_word_report, table_sections
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
 from validation.data_dictionary import dictionary_to_rules
-from workflow.session import (get_changes, get_decision_log, get_dataset, get_dataset_name, get_dictionary, get_rules, get_variable_types,
-                              variable_types_note, data_version_note)
+from workflow.session import (get_changes, get_chosen_sheet, get_decision_log, get_dataset,
+                              get_dataset_name, get_dictionary, get_original_dataset, get_rules,
+                              get_uploaded_file, get_variable_types, variable_types_note,
+                              data_version_note)
 
 st.title("Downloadable report")
 st.caption("A preliminary, exploratory report for human review. Not clinical advice.")
@@ -95,18 +98,40 @@ sections = table_sections(df, types, dictionary=get_dictionary())
 ranges, allowed = dictionary_to_rules(get_dictionary())
 quality = assess_data_quality(df, types, ranges, allowed, get_rules())
 name = get_dataset_name() or "dataset"
+word_bytes = build_word_report(sections, name, explanation=explanation_text,
+                               quality_summary=quality["summary"],
+                               methods=METHODS, limitations=LIMITATIONS)
 left, right = st.columns(2)
 right.download_button(
     "Download Word report (.docx)",
-    data=build_word_report(sections, name, explanation=explanation_text,
-                           quality_summary=quality["summary"],
-                           methods=METHODS, limitations=LIMITATIONS),
+    data=word_bytes,
     file_name="heor_preliminary_report.docx", key="download_word",
     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 left.download_button(
     "Download results (Excel)", data=build_results_excel(sections, name),
     file_name="heor_results.xlsx", key="download_excel",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+# ---- Part A feedback Step 5 (added in Part B Step 4): the complete analysis package ----
+st.subheader("Complete analysis package")
+st.write("One zip with **everything** a reviewer needs to check and repeat this analysis: "
+         "the original file, the analysed data, the decision log, your settings (types, "
+         "dictionary, rules, approved changes), all results in Excel (including Table 1 and "
+         "missing data), the PDF and Word reports, and a `reproduce.py` script that rebuilds "
+         "the analysed data and proves it is identical.")
+package = build_analysis_package(
+    get_original_dataset(), name,
+    original_file=get_uploaded_file(), sheet=get_chosen_sheet(),
+    changes=get_changes(), decisions=get_decision_log(),
+    variable_types=types, dictionary=get_dictionary(), rules=get_rules(),
+    report_pdf=pdf_bytes, report_docx=word_bytes)
+st.download_button(
+    "Download analysis package (zip)",
+    data=package,
+    file_name="shree_analysis_package.zip",
+    mime="application/zip",
+    key="download_package",
+)
 
 # ---- 5. Show methods and limitations on screen too ----
 with st.expander("Methods used in the report"):
