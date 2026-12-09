@@ -33,9 +33,11 @@ TOPICS = {
                  "values and possible outliers. Say which issues a human should review first.",
     },
     "descriptive": {
-        "tools": ["baseline_table"],
+        "tools": ["baseline_table", "missing_data_summary"],
         "focus": "the baseline characteristics of the patients (each patient counted "
-                 "once): the typical values and spread of the number columns, and the make-up of the category columns.",
+                 "once): the typical values and spread of the number columns, the make-up "
+                 "of the category columns, and how much data is missing (say that missing "
+                 "values were not filled in).",
     },
     "report": {
         "tools": ["profile_dataset", "assess_data_quality", "baseline_table"],

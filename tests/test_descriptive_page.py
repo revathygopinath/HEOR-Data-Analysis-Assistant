@@ -22,10 +22,12 @@ def test_page_shows_tables_and_category_counts():
     at.run()
 
     assert not at.exception
-    assert len(at.dataframe) == 3                 # baseline, numbers, categories
-    numbers = at.dataframe[1].value
+    assert len(at.dataframe) == 4                 # baseline, missing data, numbers, categories
+    missing = at.dataframe[1].value               # Part B Step 2
+    assert missing.set_index("Variable").loc["age", "Overall (N=4)"] == "1 (25.0%)"
+    numbers = at.dataframe[2].value
     assert numbers.loc["age", "mean"] == 50.0     # (40 + 50 + 60) / 3, empty cell left out
-    counts = at.dataframe[2].value
+    counts = at.dataframe[3].value
     assert counts.set_index("value").loc["Female", "count"] == 3
 
 
@@ -49,3 +51,16 @@ def test_table1_counts_patients_and_can_be_split():
     at.selectbox(key="baseline_group").select("sex").run()
     assert list(at.dataframe[0].value.columns) == ["Characteristic", "Overall (N=2)",
                                                    "sex: Female (N=1)", "sex: Male (N=1)"]
+
+
+def test_missing_data_section_shows_flag_and_handling_statement():
+    """Part B Step 2: 2 of 4 patients have no eGFR (50%), so a yellow flag appears."""
+    df = pd.DataFrame({"age": [40, 50, 60, 70], "egfr": [30.0, None, None, 45.0]})
+    at = AppTest.from_file(PAGE)
+    at.session_state["dataset"] = df
+    at.session_state["dataset_name"] = "missing.csv"
+    at.run()
+
+    assert not at.exception
+    assert any("egfr: 2 of 4 patients (50.0%)" in w.value for w in at.warning)
+    assert any("no imputation" in i.value for i in at.info)

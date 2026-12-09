@@ -59,6 +59,8 @@ RULES
 10. For "baseline characteristics", "Table 1" or "compare patients by <group>", use
    baseline_table. It counts each patient ONCE (their first visit). describe_dataset
    counts every ROW, so use it for questions about all rows or all visits.
+   For "how much data is missing" about the Table 1 patients, or "how were missing data
+   handled", use missing_data_summary. SHREE never fills in (imputes) missing values.
 
 {wording_rules}"""
 

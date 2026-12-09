@@ -23,6 +23,7 @@ import pandas as pd
 from pydantic import BaseModel, Field, ValidationError
 
 from tools.baseline_table import make_baseline_table
+from tools.missing_data import missing_data_summary
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import summarize_categorical, summarize_numeric
 from tools.profiling import profile_dataset
@@ -181,6 +182,20 @@ def _run_describe(df, inputs, outputs, types, dictionary, rules=None):
     }
 
 
+def _run_missing(df, inputs, outputs, types, dictionary, rules=None):
+    m = missing_data_summary(df, types, group_by=inputs.group_by, dictionary=dictionary)
+    return {
+        # only variables that HAVE missing values, to keep it short
+        "missing_by_variable": [v for v in m["variables"] if v["missing"] > 0],
+        "n_variables_checked": len(m["variables"]),
+        "n_patients": m["n_patients"],
+        "complete_data": m["complete"],
+        "flags": m["flags"],
+        "how_missing_data_were_handled": m["handling_statement"],
+        "notes": m["notes"],
+    }
+
+
 def _run_baseline(df, inputs, outputs, types, dictionary, rules=None):
     table = make_baseline_table(df, types, group_by=inputs.group_by, dictionary=dictionary)
     cols = table["columns"]
@@ -244,6 +259,12 @@ TOOLS = {
         "Descriptive statistics / baseline characteristics. Numbers: n, missing, mean, "
         "SD, median, Q1, Q3, min, max. Categories: count and percent of each value.",
         DescribeInputs, _run_describe),
+    "missing_data_summary": (
+        "Missing data for the Table 1 patients (one row per patient): number and percent "
+        "of patients with NO value per variable, overall and optionally per group; how many "
+        "patients have complete data; flags for a lot missing or missing much more often in "
+        "one group; and how missing data were handled (no imputation, available-case).",
+        BaselineInputs, _run_missing),
     "baseline_table": (
         "Baseline characteristics table ('Table 1') counted PER PATIENT (one row per "
         "patient: their first visit), optionally split by a category column. Use this for "

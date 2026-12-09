@@ -28,6 +28,7 @@ from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import describe_dataset
 from tools.analysis_copy import describe_change
 from tools.baseline_table import make_baseline_table
+from tools.missing_data import missing_data_summary
 from tools.decision_log import log_as_table
 from tools.profiling import profile_dataset
 from validation.data_dictionary import dictionary_as_table, dictionary_to_rules
@@ -38,7 +39,10 @@ METHODS = [
     "or ID). Python guessed the types; the user could confirm or change them.",
     "Continuous variables: mean (SD) and median [Q1, Q3]. Categorical variables: count (%) "
     "of patients with a value; missing values are shown on their own row.",
-    "Missing values were left out of each calculation; the number used (n) is shown.",
+    "Missing values were left out of each calculation; the number used (n) is shown. "
+    "Missing values were never filled in (no imputation): available-case analysis.",
+    "Missing-data flags: 20% or more of patients missing a variable, or a gap of 10 "
+    "percentage points or more in missing % between groups of 10 or more patients.",
     "Possible outliers were flagged with the IQR rule (below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR).",
     "Text values that differ only in upper/lower case or spaces, or that are a one-letter "
     "short form of a word in the same column (e.g. M for Male), were flagged as possibly the "
@@ -73,6 +77,8 @@ LIMITATIONS = [
     "still count rows.",
     "Repeat visits are told apart from duplicates using the first ID column and the first "
     "date column. Other visit keys (e.g. visit number) are not used yet.",
+    "Missing values were not imputed. If data are not missing at random (for example, a "
+    "lab test only done in sicker patients), the available-case results can be biased.",
     "No statistical tests, predictions, economic outcomes or treatment advice are given.",
     "Intended for synthetic or de-identified data only.",
 ]
@@ -245,6 +251,17 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     story.append(_simple_table([table1["columns"]] + [[r[c] for c in table1["columns"]]
                                                       for r in table1["rows"]],
                                col_widths=[200, 180]))
+    # Part B Step 2: missing data for the same patients, and how it was handled
+    missing = missing_data_summary(df, variable_types, dictionary=dictionary)
+    story.append(Spacer(1, 6))
+    story.append(Paragraph("<b>Missing data</b> (patients with no value, n (%)):", P))
+    story.append(_simple_table([missing["columns"]] + [[r[c] for c in missing["columns"]]
+                                                       for r in missing["rows"]],
+                               col_widths=[200, 180]))
+    for flag in missing["flags"]:
+        story.append(Paragraph(f"&bull; {_safe_text(flag)}", P))
+    story.append(Paragraph(f"<i>How missing data were handled:</i> "
+                           f"{_safe_text(missing['handling_statement'])}", P))
 
     # --- 4. Charts ---
     story.append(Paragraph("4. Charts", H2))

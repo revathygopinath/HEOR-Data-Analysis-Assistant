@@ -1,7 +1,8 @@
 """Descriptive Analysis: shows the statistics that Tool 3 calculates.
 
 This page only SHOWS results. All the maths happens in
-tools/descriptive_stats.py and tools/baseline_table.py (Part B Step 1),
+tools/descriptive_stats.py, tools/baseline_table.py (Part B Step 1) and
+tools/missing_data.py (Part B Step 2),
 the same functions the AI assistant calls.
 """
 
@@ -10,6 +11,7 @@ import streamlit as st
 
 from tools.baseline_table import baseline_as_dataframe, group_columns, make_baseline_table
 from tools.descriptive_stats import describe_dataset
+from tools.missing_data import missing_as_dataframe, missing_data_summary
 from ui.ai_explain import show_ai_explanation
 from workflow.session import (get_dataset, get_dataset_name, get_dictionary,
                               get_variable_types,
@@ -51,10 +53,27 @@ for note in table["notes"]:
     st.caption(note)
 st.download_button("Download Table 1 (CSV)", baseline_df.to_csv(index=False),
                    file_name="baseline_table.csv", mime="text/csv", key="baseline_csv")
-st.caption("The tables below (2 and 3) count every ROW of the file, not patients.")
+
+# ---- Part B Step 2: missing data for the SAME patients and groups as Table 1 ----
+st.subheader("2. Missing data (Table 1 patients)")
+st.write("How many patients have **no value** in each variable, and how many have a "
+         "value in every variable. Uses the same split as Table 1.")
+missing = missing_data_summary(df, get_variable_types(),
+                               group_by=None if choice == NO_GROUP else choice,
+                               dictionary=get_dictionary())
+missing_df = missing_as_dataframe(missing)
+st.dataframe(missing_df, hide_index=True, width="stretch")
+for flag in missing["flags"]:
+    st.warning(flag)
+st.info("**How missing data were handled:** " + missing["handling_statement"])
+for note in missing["notes"][1:]:          # notes[0] (the baseline rule) is shown above
+    st.caption(note)
+st.download_button("Download missing-data table (CSV)", missing_df.to_csv(index=False),
+                   file_name="missing_data.csv", mime="text/csv", key="missing_csv")
+st.caption("The tables below (3 and 4) count every ROW of the file, not patients.")
 
 # ---- 4. Number columns: one row per column ----
-st.subheader("2. Number columns")
+st.subheader("3. Number columns")
 if not numeric:
     st.info("This dataset has no number columns.")
 else:
@@ -67,7 +86,7 @@ else:
                "q1 / q3 = the values that 25% / 75% of patients are below.")
 
 # ---- 5. Category columns: pick one to see its counts ----
-st.subheader("3. Category columns")
+st.subheader("4. Category columns")
 if not categorical:
     st.info("This dataset has no category columns.")
 else:
