@@ -9,6 +9,7 @@ import pandas as pd
 
 from tools.consistency import check_consistency
 from tools.date_checks import check_dates, date_problem_summary
+from tools.longitudinal import check_repeated_records, repeated_records_summary
 from tools.standardisation import find_value_variants
 from tools.variable_types import NUMBER_TYPES, columns_of_type, resolve_types
 
@@ -126,7 +127,7 @@ def check_outliers(df: pd.DataFrame, variable_types: dict | None = None) -> dict
 def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
                         ranges: dict | None = None, allowed: dict | None = None,
                         rules: list | None = None) -> dict:
-    """Run all seven checks and add a short plain-English summary.
+    """Run all eight checks and add a short plain-English summary.
 
     ranges / allowed: rules from the user's data dictionary (see
     validation/data_dictionary.py). None = no rules: this check is skipped.
@@ -142,6 +143,8 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
     dates = check_dates(df, variable_types)
     # Part A feedback, Step 3: the user's cross-column rules (None = no rules given)
     consistency = check_consistency(df, rules, variable_types)
+    # Part A feedback, Step 4: repeat visits vs same-day duplicates / conflicts
+    repeated = check_repeated_records(df, variable_types)
 
     summary = []
     for col, info in missing.items():
@@ -149,6 +152,7 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
             summary.append(f"{col}: {plural(info['count'], 'missing value')} ({info['percent']}%).")
     if duplicates["count"] > 0:
         summary.append(f"{plural(duplicates['count'], 'duplicate row')} found.")
+    summary.extend(repeated_records_summary(repeated))
     for p in unexpected:
         summary.append(f"{p['column']} = {p['value']} in row {p['row_number']} is {p['reason']}.")
     for col, info in outliers.items():
@@ -179,6 +183,7 @@ def assess_data_quality(df: pd.DataFrame, variable_types: dict | None = None,
         "value_variants": variants,
         "date_checks": dates,
         "consistency": consistency,
+        "repeated_records": repeated,
         "rules_checked": bool(rules),
         "summary": summary,
         "note": "Problems are flagged for human review. No records were changed or removed. "

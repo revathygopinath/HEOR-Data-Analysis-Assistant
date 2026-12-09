@@ -42,6 +42,8 @@ ACTIONS = {
     "set_missing_dates": "Mark these dates as missing, so they are left out.",
     "exclude_rows": "Exclude these patient rows from the analysis.",
     "keep_dates": "Keep them as they are, if the source confirms the dates are right.",
+    "keep_first_of_visit": "Keep only the first row of each same-day visit; exclude the others.",
+    "exclude_conflicts": "Exclude all rows of these visits from the analysis.",
 }
 
 
@@ -285,6 +287,35 @@ def _rule_issue(df, result) -> dict:
     }
 
 
+# Part A feedback, Step 4: same patient + same date, but different values ----
+
+def _conflict_issue(df, rep) -> dict:
+    groups = rep["conflicts"]["groups"]
+    rows = rep["conflicts"]["rows"]
+    later_rows = sorted(r for g in groups for r in g["rows"][1:])
+    shown = "; ".join(f"{g['patient']} on {g['date']} (rows "
+                      f"{', '.join(str(r) for r in g['rows'])}: "
+                      f"{', '.join(g['columns_that_differ'])} differ)" for g in groups[:3])
+    issue = {
+        "kind": "same-day conflict", "column": None, "row_numbers": rows,
+        "title": f"{plural(len(groups), 'visit')} recorded twice with different values "
+                 f"(rows {', '.join(str(r) for r in rows)})",
+        "why": (f"The same {rep['patient_column']} has two or more rows with the same "
+                f"{rep['visit_column']}, but some values differ: {shown}"
+                f"{' ...' if len(groups) > 3 else ''}. This is NOT a normal repeat visit "
+                "(that would have a different date). One of the rows is probably wrong, so "
+                "the patient is counted twice and we do not know which value is right."),
+        "impact": [{"statistic": "rows", "with": int(len(df)),
+                    "without": int(len(df)) - len(later_rows)},
+                   {"statistic": f"rows of {rep['patient_column']} on these days",
+                    "with": len(rows), "without": len(groups)}],
+        "actions": [ACTIONS["check_source"], ACTIONS["keep_first_of_visit"],
+                    ACTIONS["exclude_conflicts"], ACTIONS["keep"]],
+    }
+    issue["later_rows"] = later_rows             # used by _possible_changes below
+    return issue
+
+
 def _missing_issue(df, col, info, types) -> dict:
     n_used = int(df[col].notna().sum())
     return {
@@ -310,7 +341,7 @@ def explain_quality_issues(df: pd.DataFrame, variable_types: dict | None = None,
 
     Order: unexpected values first (most likely errors), then different
     spellings of the same value, date problems, broken cross-column rules,
-    duplicates, outliers, and
+    duplicates, same-day conflicts, outliers, and
     missing values. Each issue gets a number ("id") 1, 2, 3 ...
     """
     types = resolve_types(df, variable_types)
@@ -337,6 +368,8 @@ def explain_quality_issues(df: pd.DataFrame, variable_types: dict | None = None,
             issues.append(_rule_issue(df, result))
     if quality["duplicates"]["count"] > 0:
         issues.append(_duplicate_issue(df, quality["duplicates"], types))
+    if quality["repeated_records"]["conflicts"]["rows"]:
+        issues.append(_conflict_issue(df, quality["repeated_records"]))
     for col, info in quality["outliers"].items():
         if info["count"] > 0:
             issues.append(_outlier_issue(df, col, info))
@@ -363,6 +396,10 @@ def _possible_changes(issue: dict) -> dict:
             changes[text] = make_change("set_missing", rows, col, issue=title)
         elif text in (ACTIONS["exclude_row"], ACTIONS["exclude_duplicates"],
                       ACTIONS["exclude_rows"]):
+            changes[text] = make_change("exclude_rows", rows, issue=title)
+        elif text == ACTIONS["keep_first_of_visit"]:
+            changes[text] = make_change("exclude_rows", issue["later_rows"], issue=title)
+        elif text == ACTIONS["exclude_conflicts"]:
             changes[text] = make_change("exclude_rows", rows, issue=title)
         elif text.startswith("Replace '"):
             changes[text] = make_change("replace_value", rows, col,

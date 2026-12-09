@@ -86,6 +86,35 @@ else:
     dup_rows.index.name = "row"
     st.dataframe(dup_rows, width="stretch")
 
+# ---- Part A feedback, Step 4: one row per patient, or many? ----
+rep = quality["repeated_records"]
+st.markdown("**Patients and visits**")
+if rep["patient_column"] is None:
+    st.info("No ID column, so the app cannot tell patients apart. If a column holds patient "
+            "IDs, set its type to 'id' on the **Variable Setup** page.")
+elif not rep["is_longitudinal"]:
+    st.success(f"One row per patient ({rep['n_patients']} patients, by {rep['patient_column']}).")
+else:
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Rows", rep["n_rows"])
+    k2.metric("Patients", rep["n_patients"])
+    k3.metric("Repeat visits (normal)", rep["repeat_visit_rows"] if rep["visit_column"] else "?")
+    k4.metric("Same-day conflicts", len(rep["conflicts"]["groups"]) if rep["visit_column"] else "?")
+    st.write(rep["note"])
+    if rep["visit_column"]:
+        st.dataframe(pd.DataFrame([
+            {"case": "Same patient, different date", "meaning": "repeat visit: normal, keep",
+             "rows": rep["repeat_visit_rows"]},
+            {"case": "Same patient, same date, all values equal",
+             "meaning": "duplicate: probably entered twice", "rows":
+             len(rep["true_duplicates"]["rows"])},
+            {"case": "Same patient, same date, some values differ",
+             "meaning": "conflict: which value is right?", "rows": len(rep["conflicts"]["rows"])},
+        ]), hide_index=True, width="stretch")
+    st.warning(f"This file has several rows per patient. Counts and percentages on the "
+               f"analysis pages are per ROW ({rep['n_rows']}), not per patient "
+               f"({rep['n_patients']}). Keep this in mind for baseline characteristics.")
+
 st.subheader("3. Unexpected values")
 if not quality["unexpected_checked"]:
     # V2 Step 4: there are no built-in disease rules any more. Rules come from YOU.

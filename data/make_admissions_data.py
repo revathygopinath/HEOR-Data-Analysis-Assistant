@@ -11,6 +11,11 @@ No real patients. Planted problems (row numbers as the app shows them):
     row 32:          a Male patient with pregnant = Yes
 The matching rules are in data/synthetic_admissions_rules.csv.
 
+Step 4 adds two rows AT THE END (so the row numbers above do not move):
+    row 90: an exact copy of row 3            -> same patient, same date: a TRUE DUPLICATE
+    row 91: row 5 again, but egfr is different -> same patient, same date: a CONFLICT
+All other repeated patients are normal REPEAT VISITS (different admission dates).
+
 Run it from the project folder:  python data/make_admissions_data.py
 """
 
@@ -53,6 +58,11 @@ row_32 = 31                                        # this stay is a Male patient
 assert df.loc[row_32, "sex"] == "Male"
 df.loc[row_32, "pregnant"] = "Yes"                 # male + pregnant
 
+# Step 4: a true duplicate and a same-day conflict, added at the end
+copy_of_3 = df.loc[[2]]
+conflict_of_5 = df.loc[[4]].assign(egfr=df.loc[4, "egfr"] + 6.0)
+df = pd.concat([df, copy_of_3, conflict_of_5], ignore_index=True)
+
 df.to_csv(HERE / "synthetic_admissions.csv", index=False)
 
 rules = pd.DataFrame([
@@ -65,4 +75,4 @@ rules = pd.DataFrame([
 ])
 rules.to_csv(HERE / "synthetic_admissions_rules.csv", index=False)
 print(f"Saved synthetic_admissions.csv ({len(df)} stays, {N_PATIENTS} patients; "
-      "planted 6 rule breaks) and synthetic_admissions_rules.csv")
+      "planted 6 rule breaks, 1 duplicate, 1 conflict) and synthetic_admissions_rules.csv")

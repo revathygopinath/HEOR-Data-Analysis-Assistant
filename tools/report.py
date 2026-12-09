@@ -65,6 +65,10 @@ LIMITATIONS = [
     "of kg is only flagged if it falls outside the plausible range in the data dictionary.",
     "The analysis copy and the decision log are kept only while the app is open in the "
     "browser. Download the decision log (Excel) and this report to keep them.",
+    "When a patient has several rows (repeat visits), the descriptive statistics count "
+    "ROWS, not patients. A per-patient baseline table (e.g. first visit only) is not built yet.",
+    "Repeat visits are told apart from duplicates using the first ID column and the first "
+    "date column. Other visit keys (e.g. visit number) are not used yet.",
     "No statistical tests, predictions, economic outcomes or treatment advice are given.",
     "Intended for synthetic or de-identified data only.",
 ]

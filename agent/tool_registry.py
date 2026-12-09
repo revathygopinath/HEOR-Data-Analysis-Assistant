@@ -131,6 +131,12 @@ def _run_quality(df, inputs, outputs, types, dictionary, rules=None):
         "cross_column_rules": [{k: r[k] for k in ("rule", "description", "n_rows_checked",
                                                   "n_not_checked", "n_broken")}
                                for r in q["consistency"][:MAX_LIST]],
+        # Part A feedback Step 4: repeat visits vs same-day duplicates / conflicts
+        "patients_and_visits": {k: q["repeated_records"][k] for k in (
+            "patient_column", "visit_column", "n_rows", "n_patients",
+            "n_patients_with_repeats", "rows_per_patient", "repeat_visit_rows", "note")}
+        | {"n_same_day_duplicate_rows": len(q["repeated_records"]["true_duplicates"]["rows"]),
+           "n_same_day_conflicts": len(q["repeated_records"]["conflicts"]["groups"])},
         "summary": q["summary"],
         "note": q["note"],
     }
@@ -143,6 +149,7 @@ def _run_issues(df, inputs, outputs, types, dictionary, rules=None):
         issue["row_numbers"] = issue["row_numbers"][:MAX_LIST]
         issue.pop("changes", None)                        # page buttons only, not for the AI
         issue.pop("replace_with", None)
+        issue.pop("later_rows", None)
     return {
         "issues": issues[:MAX_LIST],
         "n_issues": len(issues),
@@ -201,7 +208,9 @@ TOOLS = {
         "the user gave a data dictionary), possible outliers (IQR rule) and the same "
         "value written in different ways (e.g. M / Male / male), and date problems "
         "(cannot be read, in the future, before 1900, mixed formats), and rows that break "
-        "the user's cross-column rules (e.g. discharge before admission). Only reports "
+        "the user's cross-column rules (e.g. discharge before admission), and, when a "
+        "patient has several rows, repeat visits vs same-day duplicates or conflicts. "
+        "Only reports "
         "problems; never changes data.",
         NoInputs, _run_quality),
     "explain_quality_issues": (
