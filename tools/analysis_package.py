@@ -36,7 +36,7 @@ from config.settings import APP_NAME, APP_VERSION
 from tools.analysis_copy import apply_changes
 from tools.data_quality import assess_data_quality
 from tools.decision_log import fingerprint, log_as_table, log_to_excel
-from tools.baseline_table import make_baseline_table
+from tools.baseline_table import make_baseline_table, one_row_per_patient
 from tools.descriptive_stats import describe_dataset
 from tools.export import comparison_sections, table_sections
 from tools.group_comparison import (BOOT_METHOD, CONFIDENCE, SKEW_LIMIT, T_METHOD,
@@ -92,8 +92,8 @@ def _results_excel(copy: pd.DataFrame, quality: dict, described: dict,
                                 "n_broken")} | {"rows": ", ".join(map(str, r["rows"]))}
              for r in quality["consistency"]]),
         "Numeric summary": pd.DataFrame(described["numeric_summary"]).T.rename_axis("variable"),
-        # Part B: renamed, because it counts ROWS; Table 1 (per patient) is its own sheet
-        "Baseline (all rows)": pd.DataFrame(described["baseline_table"]),
+        # Review fix A-4: now per patient, like Table 1 (it counted ROWS before)
+        "Category summary": pd.DataFrame(described["baseline_table"]),
     }
     for section in part_b_tables or []:
         sheets[section.sheet] = section.table
@@ -134,7 +134,8 @@ def build_analysis_package(original: pd.DataFrame, dataset_name: str,
 
     ranges, allowed = dictionary_to_rules(dictionary)
     quality = assess_data_quality(copy, variable_types, ranges, allowed, rules)
-    described = describe_dataset(copy, variable_types)
+    # Review fix A-4: summaries use the same patients as Table 1 (each patient once)
+    described = describe_dataset(one_row_per_patient(copy, variable_types)[0], variable_types)
     # Part B: Table 1 and missing data, for the SAME analysis copy (no group split)
     table1 = make_baseline_table(copy, variable_types, dictionary=dictionary)
     missing = missing_data_summary(copy, variable_types, dictionary=dictionary)

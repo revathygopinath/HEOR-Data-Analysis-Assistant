@@ -50,7 +50,8 @@ TOPICS = {
                  "cause and effect. Use careful words: 'unlikely to be due to chance "
                  "alone', never 'a real difference' or 'proves'. A category variable has "
                  "one SMD per value; for the whole variable use its largest SMD and say "
-                 "which value it belongs to.",
+                 "which value it belongs to. If a group was left out (too few patients), "
+                 "say so. Never use the words 'significant' or 'non-significant'.",
     },
     "report": {
         "tools": ["profile_dataset", "assess_data_quality", "baseline_table"],

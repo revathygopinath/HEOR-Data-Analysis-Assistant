@@ -88,7 +88,7 @@ def test_results_excel_has_the_sheets():
     # Part B Step 4: "Baseline table" (rows) renamed; Table 1 and Missing data added
     assert xlsx.sheet_names == ["Summary", "Missing values", "Outliers (IQR)",
                                 "Cross-column rules", "Numeric summary",
-                                "Baseline (all rows)", "Table 1", "Missing data"]
+                                "Category summary", "Table 1", "Missing data"]
 
 
 def test_rules_are_included_when_given():

@@ -29,7 +29,7 @@ def test_page_shows_the_right_numbers():
     assert metrics["Columns with missing values"] == "1"
     assert metrics["Duplicate rows"] == "1"
     # V2: no built-in rules, so the page says "not checked" (rules come with the data dictionary)
-    assert metrics["Unexpected values"] == "not checked"
+    assert metrics["Unexpected values"] == "—"      # not checked (no dictionary)
 
 
 def test_page_shows_spelling_variants():

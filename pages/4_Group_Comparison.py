@@ -24,7 +24,7 @@ st.caption("Each patient is counted once (as in Table 1). Exploratory only: not 
 # ---- 1. We need data first ----
 df = get_dataset()
 if df is None:
-    st.warning("No dataset yet. Please upload a CSV on the Upload page first.")
+    st.warning("No dataset yet. Please upload a CSV or Excel file on the Upload page first.")
     st.stop()
 
 st.write(f"File: **{get_dataset_name()}**")
@@ -44,9 +44,14 @@ group_by = st.selectbox("Compare groups of", options, key="compare_group",
 comparison = compare_groups(df, group_by, get_variable_types(), get_dictionary())
 table = comparison_as_dataframe(comparison)
 st.subheader("Mean or % per group, with 95% confidence intervals")
+# A small group is easy to miss in the notes, so it gets a yellow box right above the table
+for note in comparison["notes"]:
+    if note.startswith("Small group"):
+        st.warning(note)
 st.dataframe(table, hide_index=True, width="stretch")
 for note in comparison["notes"]:
-    st.caption(note)
+    if not note.startswith("Small group"):
+        st.caption(note)
 
 # ---- 4. How to read it ----
 with st.expander("How to read a 95% confidence interval (CI)"):

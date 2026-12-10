@@ -27,7 +27,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import describe_dataset
 from tools.analysis_copy import describe_change
-from tools.baseline_table import make_baseline_table
+from tools.baseline_table import make_baseline_table, one_row_per_patient
 from tools.missing_data import missing_data_summary
 from tools.export import comparison_sections
 from tools.decision_log import log_as_table
@@ -298,13 +298,16 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
     story.append(Paragraph("4. Charts", H2))
     if chart_columns is None:
         chart_columns = (profile["numeric_columns"] + list(stats["categorical_summary"]))[:4]
+    # Review fix A-4: charts count each patient once, like Table 1
+    patients, counting_rule = one_row_per_patient(df, variable_types)
+    story.append(Paragraph(_safe_text(counting_rule), P))
     for col in chart_columns:
         if col not in df.columns:
             continue
         if profile["variable_types"][col] == "numerical":
-            story.append(_histogram_drawing(df[col], col))
+            story.append(_histogram_drawing(patients[col], col))
         elif profile["variable_types"][col] in ("categorical", "binary"):
-            story.append(_category_drawing(df[col], col))
+            story.append(_category_drawing(patients[col], col))
         # date and id columns are not drawn
 
     # --- 5. AI explanation ---

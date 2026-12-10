@@ -25,7 +25,7 @@ st.caption("Problems are flagged for human review. Your original data is never c
 # ---- 1. We need data first ----
 df = get_dataset()
 if df is None:
-    st.warning("No dataset yet. Please upload a CSV on the Upload page first.")
+    st.warning("No dataset yet. Please upload a CSV or Excel file on the Upload page first.")
     st.stop()
 
 st.write(f"File: **{get_dataset_name()}**")
@@ -52,11 +52,17 @@ n_outliers = sum(info["count"] for info in outliers.values())
 c1, c2, c3, c4, c5, c6 = st.columns(6)
 c1.metric("Columns with missing values", len(cols_with_missing))
 c2.metric("Duplicate rows", duplicates["count"])
+# A short "—" (not a long word) so the number boxes are never cut off on small screens
 c3.metric("Unexpected values",
-          len(unexpected) if quality["unexpected_checked"] else "not checked")
+          len(unexpected) if quality["unexpected_checked"] else "—",
+          help=None if quality["unexpected_checked"] else
+          "Not checked: add plausible ranges or allowed values on the Data dictionary page.")
 c4.metric("Possible outliers", n_outliers)
 c5.metric("Values spelt differently", len(variants))
-c6.metric("Date problems", n_date_problems if date_checks else "no date columns")
+c6.metric("Date problems", n_date_problems if date_checks else "—",
+          help=None if date_checks else "There are no date columns in this file.")
+if not quality["unexpected_checked"]:
+    st.caption("Unexpected values: — = not checked (no data dictionary yet).")
 
 # ---- 4. Short summary in plain words ----
 st.subheader("Summary")
@@ -111,9 +117,19 @@ else:
             {"case": "Same patient, same date, some values differ",
              "meaning": "conflict: which value is right?", "rows": len(rep["conflicts"]["rows"])},
         ]), hide_index=True, width="stretch")
-    st.warning(f"This file has several rows per patient. Counts and percentages on the "
-               f"analysis pages are per ROW ({rep['n_rows']}), not per patient "
-               f"({rep['n_patients']}). Keep this in mind for baseline characteristics.")
+    # Review fix A-2: say exactly WHICH pages count patients and which count rows.
+    n_extra = rep["n_rows"] - rep["n_patients"]
+    n_rep = rep["n_patients_with_repeats"]
+    st.warning(f"{n_rep} of {rep['n_patients']} patients {'has' if n_rep == 1 else 'have'} "
+               f"more than one row ({rep['n_rows']} rows in total). The analysis pages "
+               f"(Descriptive Analysis, Group Comparison, Visualizations), the AI assistant "
+               f"and the report count each patient once (their first visit). Only this page "
+               f"counts every row, so it can find the repeated rows.")
+    # No date column, and every extra row is an exact copy -> probably entered twice
+    if not rep["visit_column"] and duplicates["count"] == n_extra:
+        st.info(f"Here the extra {plural(n_extra, 'row')} {'is an exact copy' if n_extra == 1 else 'are exact copies'} "
+                "of earlier rows (see **2. Duplicate rows**). So they look like data entered "
+                "twice, not real repeat visits. You can exclude them in the issue cards below.")
 
 st.subheader("3. Unexpected values")
 if not quality["unexpected_checked"]:
@@ -139,7 +155,16 @@ outlier_table = pd.DataFrame(
       "count": o["count"], "row_numbers": ", ".join(str(r) for r in o["row_numbers"])}
      for c, o in outliers.items()]
 )
-st.dataframe(outlier_table, hide_index=True, width="stretch")
+# Only the columns that HAVE possible outliers go in the table; the rest are named below
+with_outliers = outlier_table[outlier_table["count"] > 0] if not outlier_table.empty else outlier_table
+if with_outliers.empty:
+    st.success("No possible outliers in any number column.")
+else:
+    st.dataframe(with_outliers, hide_index=True, width="stretch")
+clean = [c for c, o in outliers.items() if o["count"] == 0]
+if clean:
+    # Review fix A-3: say these columns WERE checked (not skipped) and are clean
+    st.caption("Also checked, with no possible outliers: " + ", ".join(clean) + ".")
 st.caption("A value is a possible outlier if it is below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR. "
            "Outliers are not always errors. A human should check them.")
 

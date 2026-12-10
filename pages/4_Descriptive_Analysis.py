@@ -9,7 +9,8 @@ the same functions the AI assistant calls.
 import pandas as pd
 import streamlit as st
 
-from tools.baseline_table import baseline_as_dataframe, group_columns, make_baseline_table
+from tools.baseline_table import (baseline_as_dataframe, group_columns, make_baseline_table,
+                                  one_row_per_patient)
 from tools.descriptive_stats import describe_dataset
 from tools.export import build_results_excel, build_word_report, table_sections
 from tools.missing_data import missing_as_dataframe, missing_data_summary
@@ -26,7 +27,7 @@ st.caption("Descriptive statistics only. Missing values are left out of each cal
 # ---- 1. We need data first ----
 df = get_dataset()
 if df is None:
-    st.warning("No dataset yet. Please upload a CSV on the Upload page first.")
+    st.warning("No dataset yet. Please upload a CSV or Excel file on the Upload page first.")
     st.stop()
 
 st.write(f"File: **{get_dataset_name()}**")
@@ -34,7 +35,10 @@ st.caption(variable_types_note())
 st.caption(data_version_note())
 
 # ---- 2. Run Tool 3 (one call, returns a plain dict) ----
-stats = describe_dataset(df, get_variable_types())
+# Review fix A-4: the summaries use the SAME patients as Table 1 (each patient once),
+# so section 1 and section 4 never show two different numbers for the same question.
+patients, counting_rule = one_row_per_patient(df, get_variable_types())
+stats = describe_dataset(patients, get_variable_types())
 numeric = stats["numeric_summary"]          # {column: {n, mean, sd, ...}}
 categorical = stats["categorical_summary"]  # {column: {n, missing, levels}}
 
@@ -89,7 +93,7 @@ right.download_button("Word, editable (.docx)",
                       file_name="shree_tables.docx", key="tables_docx",
                       mime="application/vnd.openxmlformats-officedocument."
                            "wordprocessingml.document")
-st.caption("The tables below (3 and 4) count every ROW of the file, not patients.")
+st.caption("The tables below (3 and 4) use the same patients as Table 1: " + counting_rule)
 
 # ---- 4. Number columns: one row per column ----
 st.subheader("3. Number columns")

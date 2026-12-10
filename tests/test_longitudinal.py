@@ -127,4 +127,4 @@ def test_page_shows_patients_and_visits():
     assert metrics["Patients"] == "3"
     assert metrics["Repeat visits (normal)"] == "2"
     assert metrics["Same-day conflicts"] == "1"
-    assert any("per ROW" in w.value for w in at.warning)
+    assert any("count each patient once" in w.value for w in at.warning)

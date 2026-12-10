@@ -100,3 +100,23 @@ Worked by hand:
 Note: the duplicate row 10 is **still counted** in these numbers. Our tools
 never delete records on their own. They flag the duplicate, and a human
 decides what to do.
+
+### What the app pages show (each patient counted once)
+
+The tables above are Tool 3 on all **10 rows**. Since review fix A-4, the
+Descriptive Analysis page, the charts and the AI assistant count each
+**patient** once, like Table 1. V02 is in the file twice (row 10 is a copy of
+row 2), so they use **9 patients**:
+
+| Variable | n | missing | mean | median | Q1 | Q3 | SD |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| age | 9 | 0 | 66.67 | 60.0 | 50.0 | 70.0 | 34.73 |
+| eGFR | 7 | 2 | 48.57 | 45.0 | 25.0 | 67.5 | 27.49 |
+| systolic_bp | 8 | 1 | 137.88 | 137.5 | 128.25 | 146.25 | 13.64 |
+
+- **age mean**: 650 - 50 (V02's second row) = 600; 600 / 9 = **66.67**
+- **age median**: sorted 30, 40, 50, 55, **60**, 65, 70, 80, 150: the middle (5th) value = **60.0**
+- **eGFR mean**: 400 - 60 = 340; 340 / 7 = **48.57**
+- **sex**: Female 4 (44.4%), Male 4 (44.4%), Unknown 1 (11.1%), out of 9 patients
+
+The Data Quality page still counts rows (10), because its job is to find row 10.

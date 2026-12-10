@@ -34,7 +34,7 @@ ACTIONS = {
     "check_source": "Check the source record (case report form or database) for the real value.",
     "set_missing": "Mark the value as missing, so it is left out of the calculations.",
     "exclude_row": "Exclude this patient row from the analysis.",
-    "exclude_duplicates": "Exclude the repeated rows and keep the first copy.",
+    "exclude_duplicates": "Exclude the repeated rows and keep the first copy (the earliest row in the file; the later identical rows are left out).",
     "check_duplicates": "Check the source: is this the same patient entered twice, or two "
                         "different patients with the same values?",
     "keep": "Keep it as it is, if it is real, and note this in the report.",

@@ -14,7 +14,14 @@ internet and gives the same result every time. The tools, the agent loop,
 the number check and the PDF are all REAL.
 
 We use the known-answers dataset from Step 1, so we know which numbers the
-tools must send back to the AI (for example, mean age = 65.0).
+tools must send back to the AI (for example, mean age = 66.67).
+
+Review fix A-4: describe_dataset and make_chart count each PATIENT once, like
+Table 1. V02 is in the file twice, so they use 9 patients, not 10 rows:
+  age:  40+50+60+70+80+150+55+65+30 = 600, / 9 = 66.67   (per row it was 650 / 10 = 65.0)
+  eGFR: 90, 60, 45, 30, 20, 20, 75 (V05, V09 empty) = 340, / 7 = 48.57
+        sorted 20, 20, 30, 45, 60, 75, 90 -> median 45.0   (per row it was 52.5)
+Data quality still counts ROWS (eGFR missing 2 of 10 = 20.0%).
 """
 
 import json
@@ -73,10 +80,10 @@ def test_full_workflow_from_upload_to_pdf(uploaded_df):
                       ("describe_dataset", {})),
         # Round 2: having seen the numbers, it asks for the report
         ask_for_tools(("generate_report", {"explanation":
-            "Exploratory: the dataset has 10 rows. Mean age is 65.0. "
+            "Exploratory: the dataset has 10 rows. Mean age is 66.67. "
             "eGFR has 2 missing values (20.0%). 1 duplicate row was flagged for review."})),
         # Round 3: the final answer in the chat
-        LLMReply(text="Your report is ready. Mean age is 65.0 and 1 duplicate row "
+        LLMReply(text="Your report is ready. Mean age is 66.67 and 1 duplicate row "
                       "needs your review."),
     ])
     agent = HEORAgent(ai, uploaded_df, dataset_name=DATA_FILE.name)
@@ -91,8 +98,8 @@ def test_full_workflow_from_upload_to_pdf(uploaded_df):
     assert results["profile_dataset"]["n_rows"] == 10
     assert results["assess_data_quality"]["duplicates"]["count"] == 1
     assert results["assess_data_quality"]["missing_values"]["eGFR"] == {"count": 2, "percent": 20.0}
-    assert results["describe_dataset"]["numeric_summary"]["age"]["mean"] == 65.0
-    assert results["describe_dataset"]["numeric_summary"]["eGFR"]["mean"] == 50.0
+    assert results["describe_dataset"]["numeric_summary"]["age"]["mean"] == 66.67
+    assert results["describe_dataset"]["numeric_summary"]["eGFR"]["mean"] == 48.57
 
     # A real PDF was made and is ready to download
     assert answer.report_pdf is not None
@@ -111,14 +118,14 @@ def test_follow_up_question_with_a_chart(uploaded_df):
         LLMReply(text="Hello! Ask me about your dataset."),
         ask_for_tools(("make_chart", {"chart_type": "histogram", "column": "eGFR"}),
                       ("describe_dataset", {"columns": ["eGFR"]})),
-        LLMReply(text="The histogram is on screen. The median eGFR is 52.5."),
+        LLMReply(text="The histogram is on screen. The median eGFR is 45.0."),
     ])
     agent = HEORAgent(ai, uploaded_df)
     agent.ask("Hi")
     answer = agent.ask("Show the distribution of eGFR")
 
     assert len(answer.charts) == 1                      # the chart is ready for the page
-    assert answer.unverified_numbers == []              # 52.5 came from describe_dataset
+    assert answer.unverified_numbers == []              # 45.0 came from describe_dataset
     sent = [m["content"] for m in ai.seen[-1]]
     assert "Hi" in sent                                 # it remembered the first question
 
@@ -127,7 +134,7 @@ def test_invented_number_is_caught_end_to_end(uploaded_df):
     """If the AI makes up a number, the safety check flags it for the user."""
     ai = ScriptedAI([
         ask_for_tools(("describe_dataset", {"columns": ["age"]})),
-        LLMReply(text="Mean age is 65.0, which is about 3.5 years older than usual."),
+        LLMReply(text="Mean age is 66.67, which is about 3.5 years older than usual."),
     ])
     answer = HEORAgent(ai, uploaded_df).ask("Summarise age")
     assert answer.unverified_numbers == ["3.5"]         # 3.5 came from no tool

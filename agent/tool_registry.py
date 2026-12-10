@@ -22,7 +22,7 @@ from typing import Literal
 import pandas as pd
 from pydantic import BaseModel, Field, ValidationError
 
-from tools.baseline_table import make_baseline_table
+from tools.baseline_table import make_baseline_table, one_row_per_patient
 from tools.group_comparison import compare_groups
 from tools.group_tests import SMD_LIMIT, group_tests
 from tools.missing_data import missing_data_summary
@@ -187,9 +187,12 @@ def _run_describe(df, inputs, outputs, types, dictionary, rules=None):
     kinds = resolve_types(df, types)
     num_cols = [c for c in cols if kinds[c] in NUMBER_TYPES]
     cat_cols = [c for c in cols if kinds[c] in GROUP_TYPES]     # dates and IDs are skipped
+    # Review fix A-4: same patients as Table 1 (each patient counted once)
+    patients, counting_rule = one_row_per_patient(df, types)
     return {
-        "numeric_summary": summarize_numeric(df, num_cols),
-        "categorical_summary": summarize_categorical(df, cat_cols),
+        "numeric_summary": summarize_numeric(patients, num_cols),
+        "categorical_summary": summarize_categorical(patients, cat_cols),
+        "counting": counting_rule,
         "note": "Missing values were left out of each calculation. Descriptive only.",
     }
 
@@ -278,10 +281,11 @@ def _run_baseline(df, inputs, outputs, types, dictionary, rules=None):
 
 
 def _run_chart(df, inputs, outputs, types, dictionary, rules=None):
-    fig = make_chart(df, inputs.chart_type, inputs.column, inputs.group_by,
+    patients, counting_rule = one_row_per_patient(df, types)    # each patient once
+    fig = make_chart(patients, inputs.chart_type, inputs.column, inputs.group_by,
                      variable_types=types)
     outputs.charts.append(fig)
-    return {"chart_created": True, "title": fig.layout.title.text,
+    return {"chart_created": True, "title": fig.layout.title.text, "counting": counting_rule,
             "note": "The chart is shown to the user on screen. You cannot see it, so do "
                     "not describe its shape. Use describe_dataset for numbers."}
 
