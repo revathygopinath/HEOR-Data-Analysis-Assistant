@@ -39,6 +39,19 @@ TOPICS = {
                  "of the category columns, and how much data is missing (say that missing "
                  "values were not filled in).",
     },
+    # Part B Step 7: the Group Comparison page (needs {"group_by": ...} as tool_inputs)
+    "comparison": {
+        "tools": ["compare_groups"],
+        "focus": "the comparison between the groups: are they similar (balanced) at "
+                 "baseline? Use the SMD to say whether a difference is notable (above "
+                 "0.1) and the 95% CI of the difference to say whether it could be chance. "
+                 "Name the variables flagged as notable. If p-values are given, mention "
+                 "them only briefly. Say that differences are not adjusted and do not show "
+                 "cause and effect. Use careful words: 'unlikely to be due to chance "
+                 "alone', never 'a real difference' or 'proves'. A category variable has "
+                 "one SMD per value; for the whole variable use its largest SMD and say "
+                 "which value it belongs to.",
+    },
     "report": {
         "tools": ["profile_dataset", "assess_data_quality", "baseline_table"],
         "focus": "a short overall summary for a preliminary analysis report: what the "
@@ -80,8 +93,10 @@ class Explanation:
 
 def explain(llm: LLMClient, df: pd.DataFrame, topic: str,
             variable_types: dict | None = None, dictionary: dict | None = None,
-            rules: list | None = None) -> Explanation:
+            rules: list | None = None, tool_inputs: dict | None = None) -> Explanation:
     """Run the topic's tools, then ask the AI to explain the results.
+
+    tool_inputs: inputs for the tools (Part B Step 7), e.g. {"group_by": "diabetes"}.
 
     Raises LLMError if the AI service cannot be reached (the page shows it).
     """
@@ -90,7 +105,8 @@ def explain(llm: LLMClient, df: pd.DataFrame, topic: str,
     settings = TOPICS[topic]
 
     # 1. Python calculates (the AI is not involved yet)
-    results = {name: run_tool(name, {}, df, ToolOutputs(), variable_types, dictionary, rules)
+    results = {name: run_tool(name, tool_inputs or {}, df, ToolOutputs(), variable_types,
+                              dictionary, rules)
                for name in settings["tools"]}
 
     # 2. One AI call, with NO tools offered: the AI can only write text

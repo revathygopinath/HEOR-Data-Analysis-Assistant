@@ -30,6 +30,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from tools.baseline_table import baseline_as_dataframe, make_baseline_table
+from tools.group_comparison import compare_groups, comparison_as_dataframe
+from tools.group_tests import group_tests, group_tests_as_dataframe
 from tools.missing_data import missing_as_dataframe, missing_data_summary
 
 EXPLORATORY = "EXPLORATORY ANALYSIS - for human review, not for decisions."
@@ -59,6 +61,23 @@ def table_sections(df: pd.DataFrame, variable_types: dict | None = None,
                 missing["notes"][1:] + missing["flags"]
                 + ["How missing data were handled: " + missing["handling_statement"]]),
     ]
+
+
+def comparison_sections(df: pd.DataFrame, group_by: str, variable_types: dict | None = None,
+                        dictionary: dict | None = None, show_p_values: bool = False) -> list:
+    """Part B Steps 5-7: the group comparison (95% CIs) and the tests/SMD table."""
+    comparison = compare_groups(df, group_by, variable_types, dictionary)
+    tests = group_tests(df, group_by, variable_types, dictionary)
+    sections = [Section(f"Group comparison by {group_by} (mean or %, 95% CI)",
+                        "Group comparison", comparison_as_dataframe(comparison),
+                        comparison["notes"][1:])]
+    if tests["rows"]:
+        sections.append(Section(f"Balance between groups by {group_by} (SMD"
+                                + (", tests" if show_p_values else "") + ")",
+                                "Tests and SMD",
+                                group_tests_as_dataframe(tests, show_p_values),
+                                tests["notes"][1:]))
+    return sections
 
 
 # ---------------------------------------------------------------------------

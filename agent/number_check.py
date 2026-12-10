@@ -22,6 +22,14 @@ import re
 _NUMBER = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?(?![\d])")
 
 
+# AIs sometimes write a minus sign with a special character that looks like "-"
+# (for example "‑2.5" with a non-breaking hyphen). Without this, "‑2.5" would be read
+# as 2.5 and wrongly reported as "not from any tool" (found in Part B Step 7 testing).
+# The en dash "–" is NOT here: AIs use it for ranges, like "0.076–0.157".
+_MINUS_SIGNS = str.maketrans({"\u2212": "-", "\u2010": "-", "\u2011": "-", "\u2012": "-",
+                              "\ufe63": "-", "\uff0d": "-"})
+
+
 def _numbers_in(text: str) -> list[float]:
     found = []
     for match in _NUMBER.findall(text):
@@ -51,7 +59,7 @@ def find_unverified_numbers(answer: str, tool_results: list[dict], question: str
     sources += _numbers_in(question)
 
     unverified = []
-    for written in _NUMBER.findall(answer):
+    for written in _NUMBER.findall(answer.translate(_MINUS_SIGNS)):
         value = float(written.replace(",", ""))
         if value.is_integer() and 0 <= value <= 10:
             continue            # small whole numbers ("3 tools", "step 1") are too common to check

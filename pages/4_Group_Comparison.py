@@ -2,17 +2,18 @@
 
 This page only SHOWS results. All the maths happens in tools/group_comparison.py.
 Step 6 added the statistical tests and the SMD (tools/group_tests.py).
-Step 7 adds the AI tool and the report.
+Step 7 added "Explain with AI" (and the AI tool and report section elsewhere).
 """
 
 import streamlit as st
 
 from config.settings import SHOW_P_VALUES
 from tools.baseline_table import group_columns
-from tools.export import Section, build_results_excel
+from tools.export import build_results_excel, comparison_sections
 from tools.group_comparison import (BOOT_METHOD, T_METHOD, WILSON_METHOD, compare_groups,
                                     comparison_as_dataframe)
 from tools.group_tests import SMD_LIMIT, group_tests, group_tests_as_dataframe
+from ui.ai_explain import show_ai_explanation
 from workflow.session import (get_dataset, get_dataset_name, get_dictionary,
                               get_variable_types, variable_types_note, data_version_note)
 
@@ -92,13 +93,13 @@ with st.expander("How to read the p-value and the SMD"):
         "there may be no real difference.")
 
 # ---- 6. Download ----
-section = Section(f"Group comparison by {group_by} (95% CI)", "Group comparison", table,
-                  comparison["notes"])
-sections = [section]
-if tests["rows"]:
-    sections.append(Section(f"Tests and balance by {group_by}", "Tests and SMD",
-                            tests_table, tests["notes"]))
+sections = comparison_sections(df, group_by, get_variable_types(), get_dictionary(), show_p)
 st.download_button("Download (Excel)", build_results_excel(sections, get_dataset_name()
                                                            or "dataset"),
                    file_name="shree_group_comparison.xlsx", key="comparison_xlsx",
                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+# ---- 7. Part B Step 7: ask the AI to explain this comparison ----
+# The AI gets the same Python results (CIs, SMDs, flags; p-values only if shown above).
+show_ai_explanation("comparison", tool_inputs={"group_by": group_by,
+                                               "include_p_values": show_p})

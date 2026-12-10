@@ -34,3 +34,19 @@ def test_normal_rounding_is_allowed():
     # Python said 14.65; the AI wrote 14.7. That is honest rounding, not invention.
     assert find_unverified_numbers("SD 14.7", [{"sd": 14.65}]) == []
     assert find_unverified_numbers("SD 14.8", [{"sd": 14.65}]) == ["14.8"]
+
+
+def test_special_minus_signs_are_read_as_minus():
+    # Part B Step 7: the AI wrote "\u20112.5" (non-breaking hyphen); the tool said -2.5
+    tool = [{"difference": "1.6 (-2.5 to 5.7)", "other": "-0.6 (-2.2 to 0.4)"}]
+    answer = "difference 1.6, CI \u20112.5 to 5.7; HbA1c \u22120.6 (\u20112.2 to 0.4)"
+    assert find_unverified_numbers(answer, tool) == []
+
+
+def test_range_dash_is_not_a_minus():
+    tool = [{"smd": [0.076, 0.157]}]
+    assert find_unverified_numbers("SMDs range 0.076\u20130.157", tool) == []
+
+
+def test_wrong_sign_is_still_caught():
+    assert find_unverified_numbers("a change of \u20112.5", [{"x": 2.5}]) == ["-2.5"]

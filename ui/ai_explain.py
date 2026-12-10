@@ -17,20 +17,24 @@ LABEL = ("AI explanation (exploratory). Written by an AI from the Python results
          "Every number was checked automatically, but please review it.")
 
 
-def show_ai_explanation(topic: str) -> Explanation | None:
-    """Draw the button and the saved explanation. Returns the explanation (or None)."""
+def show_ai_explanation(topic: str, tool_inputs: dict | None = None) -> Explanation | None:
+    """Draw the button and the saved explanation. Returns the explanation (or None).
+
+    tool_inputs (Part B Step 7): inputs for the topic's tool, e.g. {"group_by": "sex"}.
+    The explanation is saved per input, so a new group needs a new explanation."""
     st.subheader("AI explanation")
+    saved_as = topic + (f":{sorted(tool_inputs.items())}" if tool_inputs else "")
 
     if st.button("Explain with AI", key=f"explain_{topic}"):
         with st.spinner("Asking the AI to explain the results..."):
             try:
-                save_explanation(topic, explain(llm.get_llm_client(), get_dataset(), topic,
-                                                  get_variable_types(), get_dictionary(),
-                                                  get_rules()))
+                save_explanation(saved_as, explain(llm.get_llm_client(), get_dataset(), topic,
+                                                   get_variable_types(), get_dictionary(),
+                                                   get_rules(), tool_inputs))
             except LLMError as err:            # no key, no internet, free limit reached ...
                 st.error(str(err))
 
-    explanation = get_explanation(topic)
+    explanation = get_explanation(saved_as)
     if explanation is None:
         st.caption("Click the button to get a plain-English explanation. "
                    "This uses your free Groq limit.")

@@ -21,7 +21,7 @@ from reportlab.graphics.charts.barcharts import VerticalBarChart
 from reportlab.graphics.shapes import Drawing, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from tools.data_quality import assess_data_quality
@@ -29,6 +29,7 @@ from tools.descriptive_stats import describe_dataset
 from tools.analysis_copy import describe_change
 from tools.baseline_table import make_baseline_table
 from tools.missing_data import missing_data_summary
+from tools.export import comparison_sections
 from tools.decision_log import log_as_table
 from tools.profiling import profile_dataset
 from validation.data_dictionary import dictionary_as_table, dictionary_to_rules
@@ -47,6 +48,10 @@ METHODS = [
     "Text values that differ only in upper/lower case or spaces, or that are a one-letter "
     "short form of a word in the same column (e.g. M for Male), were flagged as possibly the "
     "same value. They were only changed if the analyst approved it (see the decision log).",
+    "Group comparison (optional): mean or % per group with a 95% CI (t-distribution, or "
+    "bootstrap with 2,000 resamples when |skewness| > 1; Wilson for %). Balance was judged "
+    "by the standardised mean difference (SMD; above 0.1 = notable). Tests (Welch, "
+    "Mann-Whitney, chi-square or Fisher) and p-values are shown only if the analyst asked.",
     "Date columns were checked for dates that cannot be read, dates in the future, dates "
     "before 1900, and mixed date formats. Problem dates were flagged, never changed "
     "automatically.",
@@ -81,7 +86,10 @@ LIMITATIONS = [
     "date column. Other visit keys (e.g. visit number) are not used yet.",
     "Missing values were not imputed. If data are not missing at random (for example, a "
     "lab test only done in sicker patients), the available-case results can be biased.",
-    "No statistical tests, predictions, economic outcomes or treatment advice are given.",
+    "Group comparisons (when added) are unadjusted: a difference between groups can be "
+    "caused by other variables (confounding) and does not show cause and effect. With many "
+    "comparisons, some differences appear by chance; no correction for multiple testing.",
+    "No predictions, economic outcomes or treatment advice are given.",
     "Intended for synthetic or de-identified data only.",
 ]
 
@@ -159,8 +167,13 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
                     dictionary: dict | None = None,
                     rules: list | None = None,
                     changes: list | None = None,
-                    decisions: list | None = None) -> bytes:
+                    decisions: list | None = None,
+                    compare_by: str | None = None,
+                    show_p_values: bool = False) -> bytes:
     """Build the PDF and return it as bytes (Streamlit can offer bytes as a download).
+
+    compare_by (Part B Step 7): a group column. If given, section 3 also gets the
+    group comparison (CIs) and the balance table (SMD; tests only if show_p_values).
 
     explanation: text from the AI (Phase 3/4). Until then we leave a placeholder.
     chart_columns: which columns to draw. Default: all number + category columns, max 4.
@@ -264,6 +277,22 @@ def generate_report(df: pd.DataFrame, dataset_name: str = "dataset",
         story.append(Paragraph(f"&bull; {_safe_text(flag)}", P))
     story.append(Paragraph(f"<i>How missing data were handled:</i> "
                            f"{_safe_text(missing['handling_statement'])}", P))
+
+    # Part B Step 7: the group comparison, if the analyst chose a group column
+    if compare_by:
+        small = ParagraphStyle("small", parent=P, fontSize=7, leading=8)
+        for section in comparison_sections(df, compare_by, variable_types, dictionary,
+                                           show_p_values):
+            table = section.table.drop(columns=["Method"], errors="ignore")  # fits the page
+            story.append(Spacer(1, 6))
+            story.append(Paragraph(f"<b>{_safe_text(section.title)}</b>", P))
+            width = 480 / len(table.columns)
+            rows = [[Paragraph(_safe_text(str(c)), small) for c in table.columns]]
+            rows += [[Paragraph(_safe_text(str(v)), small) for v in row]
+                     for row in table.astype(str).values.tolist()]
+            story.append(_simple_table(rows, col_widths=[width] * len(table.columns)))
+            for note in section.notes:
+                story.append(Paragraph(f"<i>{_safe_text(note)}</i>", small))
 
     # --- 4. Charts ---
     story.append(Paragraph("4. Charts", H2))

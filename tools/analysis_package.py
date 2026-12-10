@@ -38,7 +38,10 @@ from tools.data_quality import assess_data_quality
 from tools.decision_log import fingerprint, log_as_table, log_to_excel
 from tools.baseline_table import make_baseline_table
 from tools.descriptive_stats import describe_dataset
-from tools.export import table_sections
+from tools.export import comparison_sections, table_sections
+from tools.group_comparison import (BOOT_METHOD, CONFIDENCE, SKEW_LIMIT, T_METHOD,
+                                    WILSON_METHOD)
+from tools.group_tests import SMD_LIMIT, group_tests
 from tools.missing_data import (GROUP_GAP_POINTS, HANDLING_STATEMENT, HIGH_MISSING_PERCENT,
                                 MIN_GROUP_SIZE, missing_data_summary)
 from tools.report import LIMITATIONS, METHODS
@@ -57,6 +60,7 @@ CHECKS_RUN = [
 ANALYSES_RUN = [
     "Table 1: baseline characteristics, one row per patient (Part B Step 1)",
     "missing data per variable for the Table 1 patients, with flags (Part B Step 2)",
+    # Part B Step 7: the group comparison line is added when the analyst picks a group
 ]
 
 
@@ -110,11 +114,14 @@ def build_analysis_package(original: pd.DataFrame, dataset_name: str,
                            variable_types: dict | None = None, dictionary: dict | None = None,
                            rules: list | None = None, report_pdf: bytes | None = None,
                            report_docx: bytes | None = None,
-                           created: datetime | None = None) -> bytes:
+                           created: datetime | None = None,
+                           compare_by: str | None = None,
+                           show_p_values: bool = False) -> bytes:
     """Build the zip and return it as bytes (Streamlit offers bytes as a download).
 
     original_file: (file name, bytes) as uploaded. None = we save the table as CSV instead.
     created: the time written in the log (tests pass a fixed time).
+    compare_by, show_p_values (Part B Step 7): the group comparison chosen for the report.
     """
     changes, decisions = changes or [], decisions or []
     created = created or datetime.now()
@@ -132,6 +139,28 @@ def build_analysis_package(original: pd.DataFrame, dataset_name: str,
     table1 = make_baseline_table(copy, variable_types, dictionary=dictionary)
     missing = missing_data_summary(copy, variable_types, dictionary=dictionary)
     part_b_tables = table_sections(copy, variable_types, dictionary=dictionary)
+    analyses_run = list(ANALYSES_RUN)
+    comparison_log = None
+    if compare_by:                       # Part B Step 7: same analysis copy, same rules
+        part_b_tables += comparison_sections(copy, compare_by, variable_types, dictionary,
+                                             show_p_values)
+        tests = group_tests(copy, compare_by, variable_types, dictionary)
+        analyses_run.append(f"group comparison by {compare_by}: 95% CIs, differences and "
+                            "SMD" + (", tests and p-values" if show_p_values else "")
+                            + " (Part B Steps 5-7)")
+        comparison_log = {
+            "group_by": compare_by,
+            "groups_compared": tests["groups_compared"],
+            "ci_methods": {"numbers": f"{T_METHOD}; {BOOT_METHOD} if |skewness| > "
+                                      f"{SKEW_LIMIT}", "percentages": WILSON_METHOD,
+                           "confidence": CONFIDENCE},
+            "smd_notable_above": SMD_LIMIT,
+            "notable_variables": tests["notable"],
+            "p_values_shown": show_p_values,
+            "tests": ({t["variable"]: {"test": t["test"], "reason": t["reason"],
+                                       "p_value": t["p_value"]} for t in tests["results"]}
+                      if show_p_values else "not shown (analyst's choice)"),
+        }
 
     files = {
         f"1_data/original/{file_name}": file_bytes,
@@ -174,7 +203,7 @@ def build_analysis_package(original: pd.DataFrame, dataset_name: str,
                      "earliest_date": "1900-01-01", "outlier_rule": "Q1 - 1.5 x IQR, Q3 + 1.5 x IQR"},
         "data_quality_summary": quality["summary"],
         # Part B Step 4: what was analysed and HOW (methods + assumptions a reviewer checks)
-        "analyses_run": ANALYSES_RUN,
+        "analyses_run": analyses_run,
         "baseline_table": {
             "rule": table1["baseline_rule"],
             "n_patients": table1["n_patients"], "n_rows": table1["n_rows_in_file"],
@@ -190,6 +219,7 @@ def build_analysis_package(original: pd.DataFrame, dataset_name: str,
             "flag_rules": {"high_missing_percent": HIGH_MISSING_PERCENT,
                            "group_gap_points": GROUP_GAP_POINTS,
                            "min_group_size": MIN_GROUP_SIZE}},
+        "group_comparison": comparison_log or "not run",
         "outputs": sorted(list(files) + ["2_log/analysis_log.json", "README.txt",
                                          "reproduce.py"]),
         "approved_changes": changes,

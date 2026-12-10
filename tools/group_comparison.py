@@ -178,7 +178,7 @@ def compare_groups(df: pd.DataFrame, group_by: str, variable_types: dict | None 
              f"CI, or a bootstrap CI when the values are skewed (|skewness| > {SKEW_LIMIT:g}). "
              "Categories: % of patients with a value, with a Wilson score CI.",
              "A CI shows how precise an estimate is. It is not a test: formal tests and the "
-             "standardised mean difference (SMD) are in tools/group_tests.py. Exploratory only."]
+             "standardised mean difference (SMD) are in the balance table. Exploratory only."]
     n_no_group = int(data[group_by].isna().sum())
     if n_no_group:
         notes.append(f"{n_no_group} patient(s) with no {group_by} value are only in the "

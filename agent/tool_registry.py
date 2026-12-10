@@ -23,6 +23,8 @@ import pandas as pd
 from pydantic import BaseModel, Field, ValidationError
 
 from tools.baseline_table import make_baseline_table
+from tools.group_comparison import compare_groups
+from tools.group_tests import SMD_LIMIT, group_tests
 from tools.missing_data import missing_data_summary
 from tools.data_quality import assess_data_quality
 from tools.descriptive_stats import summarize_categorical, summarize_numeric
@@ -76,6 +78,16 @@ class BaselineInputs(BaseModel):
         default=None,
         description="Optional category or yes/no column to split the table by "
                     "(for example 'diabetes'). Leave empty for one Overall column.")
+
+
+class CompareInputs(BaseModel):
+    group_by: str = Field(
+        description="The category or yes/no column that defines the groups to compare "
+                    "(for example 'diabetes' or 'ckd_stage').")
+    include_p_values: bool = Field(
+        default=False,
+        description="True only if the user asks for statistical tests, p-values or "
+                    "'significance'. By default only SMDs and confidence intervals are given.")
 
 
 class ReportInputs(BaseModel):
@@ -196,6 +208,62 @@ def _run_missing(df, inputs, outputs, types, dictionary, rules=None):
     }
 
 
+def _run_compare(df, inputs, outputs, types, dictionary, rules=None):
+    """Part B Step 7: CIs per group + SMD/differences (+ tests if asked), kept SHORT."""
+    comparison = compare_groups(df, inputs.group_by, types, dictionary)
+    tests = group_tests(df, inputs.group_by, types, dictionary)
+    by_variable = {}
+    for r in comparison["results"]:
+        name = r["variable"] + (f" = {r['level']}" if r["kind"] == "percent" else "")
+        by_variable[name] = {
+            "summary": "mean" if r["kind"] == "mean" else "% of patients",
+            "per_group": {g: (f"{v['estimate']} ({v['ci_low']} to {v['ci_high']})"
+                              if v["ci_low"] is not None else v["estimate"])
+                          for g, v in r["groups"].items()}}
+    for t in tests["results"]:
+        if "smd" in t:                                         # numbers
+            entry = by_variable.get(t["variable"], {})
+            entry["smd"] = None if t["smd"] is None else abs(t["smd"])
+            entry["difference"] = t.get("difference")
+            if inputs.include_p_values:
+                entry["test"], entry["p_value"] = t["test"], t["p_value"]
+        else:                                                  # categories
+            for level, smd in (t.get("smd_per_value") or {}).items():
+                key = f"{t['variable']} = {level}"
+                if key in by_variable:
+                    by_variable[key]["smd"] = None if smd is None else abs(smd)
+            # A category has one SMD PER VALUE, not one "overall" SMD. We give the
+            # largest, so the AI does not have to pick one (or call one "overall").
+            values = [abs(v) for v in (t.get("smd_per_value") or {}).values() if v is not None]
+            whole = {"largest_smd_of_its_values": max(values) if values else None}
+            if inputs.include_p_values:
+                whole.update(test=t["test"], p_value=t["p_value"])
+            by_variable[f"{t['variable']} (whole variable)"] = whole
+    # Differences for category values (percentage points) are only in the table rows:
+    # a header row "<variable>, %" is followed by one row per value.
+    if len(tests["groups_compared"]) == 2:
+        difference_column = tests["columns"][1]
+        categories = iter([t["variable"] for t in tests["results"] if "smd" not in t])
+        current = None
+        for row in tests["rows"]:
+            if not row[difference_column] and row["Characteristic"].endswith(", %"):
+                current = next(categories, None)
+            elif current and row["Characteristic"].startswith(" "):
+                key = f"{current} = {row['Characteristic'].strip()}"
+                if key in by_variable and row[difference_column]:
+                    by_variable[key]["difference_percentage_points"] = row[difference_column]
+    return {
+        "group_by": inputs.group_by,
+        "groups_compared": tests["groups_compared"],
+        "n_patients": comparison["n_patients"],
+        "difference_is": (f"{tests['groups_compared'][0]} minus {tests['groups_compared'][1]}"
+                          if len(tests["groups_compared"]) == 2 else "only for 2 groups"),
+        "variables": by_variable,
+        "notable_smd_above_" + str(SMD_LIMIT): tests["notable"],
+        "notes": comparison["notes"][:2] + tests["notes"][1:3],
+    }
+
+
 def _run_baseline(df, inputs, outputs, types, dictionary, rules=None):
     table = make_baseline_table(df, types, group_by=inputs.group_by, dictionary=dictionary)
     cols = table["columns"]
@@ -271,6 +339,14 @@ TOOLS = {
         "'baseline characteristics', 'Table 1' or 'compare patients by <group>'. "
         "Descriptive only: no p-values.",
         BaselineInputs, _run_baseline),
+    "compare_groups": (
+        "Compare 2 or more groups of patients (one row per patient): mean or % per group "
+        "with 95% confidence intervals, the difference between 2 groups with its 95% CI, "
+        "and the standardised mean difference (SMD; above 0.1 = notable). Use for 'compare "
+        "patients by <group>', 'are the groups balanced/similar', 'is there a difference "
+        "between <groups>'. Methods are chosen by a fixed rule. Tests and p-values only "
+        "when include_p_values is true.",
+        CompareInputs, _run_compare),
     "make_chart": (
         "Draw ONE chart for the user: histogram, bar chart or box plot.",
         ChartInputs, _run_chart),

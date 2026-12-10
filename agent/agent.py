@@ -61,6 +61,10 @@ RULES
    counts every ROW, so use it for questions about all rows or all visits.
    For "how much data is missing" about the Table 1 patients, or "how were missing data
    handled", use missing_data_summary. SHREE never fills in (imputes) missing values.
+11. For "compare <groups>", "are the groups balanced" or "is there a difference between
+   groups", use compare_groups. Judge balance by the SMD (above 0.1 = notable) and the
+   95% CIs. Set include_p_values to true only if the user asks for tests or p-values.
+   Never say a group difference is caused by the group: it is not adjusted (confounding).
 
 {wording_rules}"""
 

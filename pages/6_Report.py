@@ -9,7 +9,10 @@ import streamlit as st
 
 from tools.data_quality import assess_data_quality
 from tools.analysis_package import build_analysis_package
-from tools.export import build_results_excel, build_word_report, table_sections
+from tools.baseline_table import group_columns
+from tools.export import (build_results_excel, build_word_report, comparison_sections,
+                          table_sections)
+from config.settings import SHOW_P_VALUES
 from tools.profiling import profile_dataset
 from tools.report import LIMITATIONS, METHODS, generate_report
 from ui.ai_explain import show_ai_explanation
@@ -70,6 +73,19 @@ if explanation is not None:
         explanation_text = explanation.text
         st.success("This explanation will be added to part 5 of the PDF.")
 
+# ---- Part B Step 7: optionally add a group comparison to all reports ----
+group_options = group_columns(df, types)
+compare_by, show_p = None, False
+if group_options:
+    choice = st.selectbox("Compare groups in the report (optional)",
+                          ["No comparison"] + group_options, key="report_compare_by",
+                          help="Adds the group comparison (95% CIs) and the balance "
+                               "table (SMD) to the PDF, Word, Excel and the package.")
+    if choice != "No comparison":
+        compare_by = choice
+        show_p = st.checkbox("Also include statistical tests and p-values",
+                             value=SHOW_P_VALUES, key="report_show_p")
+
 # ---- 4. Build the PDF and offer it ----
 # Our datasets are small, so building the PDF takes well under a second.
 # We build it on every run, so the download button always has the latest version.
@@ -81,7 +97,8 @@ pdf_bytes = generate_report(df, get_dataset_name() or "dataset",
                             dictionary=get_dictionary(),
                             rules=get_rules(),
                             changes=get_changes(),
-                            decisions=get_decision_log())
+                            decisions=get_decision_log(),
+                            compare_by=compare_by, show_p_values=show_p)
 
 st.download_button(
     "Download PDF report",
@@ -92,9 +109,12 @@ st.download_button(
 )
 
 # ---- Part B Step 3: the same results as an editable Word file and as Excel ----
-st.markdown("**Editable versions** (Table 1 and missing data for all patients, no split; "
+st.markdown("**Editable versions** (Table 1 and missing data for all patients, plus the "
+            "group comparison if you chose one above; "
             "the same AI explanation as the PDF):")
 sections = table_sections(df, types, dictionary=get_dictionary())
+if compare_by:
+    sections += comparison_sections(df, compare_by, types, get_dictionary(), show_p)
 ranges, allowed = dictionary_to_rules(get_dictionary())
 quality = assess_data_quality(df, types, ranges, allowed, get_rules())
 name = get_dataset_name() or "dataset"
@@ -124,7 +144,8 @@ package = build_analysis_package(
     original_file=get_uploaded_file(), sheet=get_chosen_sheet(),
     changes=get_changes(), decisions=get_decision_log(),
     variable_types=types, dictionary=get_dictionary(), rules=get_rules(),
-    report_pdf=pdf_bytes, report_docx=word_bytes)
+    report_pdf=pdf_bytes, report_docx=word_bytes,
+    compare_by=compare_by, show_p_values=show_p)
 st.download_button(
     "Download analysis package (zip)",
     data=package,
